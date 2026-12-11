@@ -95,7 +95,7 @@ certificate DirectAdmin replaced while the order is live is put back within minu
 
 ## Release
 
-    python tools/package.py   # -> dist/<version>/sslplugin.tar.gz
+    node tools/package.js     # -> dist/<version>/sslplugin.tar.gz
 
 DirectAdmin names the plugin's folder after the uploaded file, so the package is always `sslplugin.tar.gz`
 (the version is in the folder of the download address). `scripts/install.sh` refuses any other name.

@@ -3,7 +3,7 @@
 //
 //   node tools/release.js X.Y.Z [--key primary | --key-file <pem>]
 //
-// Signs the package the release made (dist/X.Y.Z/sslplugin.tar.gz, built by tools/package.py from a clean
+// Signs the package the release made (dist/X.Y.Z/sslplugin.tar.gz, built by tools/package.js from a clean
 // checkout); plugin.conf inside it must say version=X.Y.Z and release_notes.txt must start with the X.Y.Z entry
 // (it becomes the notes). Output in dist/X.Y.Z/:
 //   release.json      format, product, version, released, notes, min_php, asset, size, sha256,
