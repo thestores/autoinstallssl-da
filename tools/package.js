@@ -52,8 +52,6 @@ function header(name, mode, size, type) {
   put(257, 8, 'ustar  \0');
   put(265, 32, 'root');
   put(297, 32, 'root');
-  put(329, 8, oct(0, 8));
-  put(337, 8, oct(0, 8));
   let sum = 0;
   for (const b of h) sum += b;
   put(148, 7, sum.toString(8).padStart(6, '0') + '\0');
