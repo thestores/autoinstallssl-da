@@ -1,3 +1,15 @@
+0.13.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- TheSSLStore tokens work again (DA-26): TheSSLStore no longer accepts an order token on its own, so the
+  administrator enters the TheSSLStore reseller Partner Code and API key (live and test) in Settings; they are kept
+  for root only and tried at once. Users' pages and background runs hand each TheSSLStore call to the plugin's root
+  relay through a sudo rule that allows exactly that one command (the shared relay of the cPanel and Plesk plugins:
+  token checked against its order, only the plugin's own calls, reseller cost removed). GoGetSSL tokens need nothing.
+- The administrator overview says when the credentials for the current mode are missing; customers are told the
+  setup is not finished and everything is tried again once they are saved.
+- Removing the plugin also removes the sudo rule.
+
 0.12.0 (2026-12-19)
 Development version: not for production servers, not public.
 
