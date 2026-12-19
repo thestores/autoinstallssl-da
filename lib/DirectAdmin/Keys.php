@@ -67,8 +67,9 @@ final class Keys implements \SslPlugin\Panel\Keys
     }
 
     /**
-     * The plugin's own keys first, then the keys next to the certificates DirectAdmin serves for the user's
-     * domains (a certificate installed by hand or by an earlier plugin).
+     * The plugin's own keys first, then the keys the earlier plugin AutoInstall SSL 2.0 left in ~/.keys for orders
+     * it had not installed yet (OldPlugin), then the keys next to the certificates DirectAdmin serves for the
+     * user's domains (a certificate installed by hand or by an earlier plugin).
      *
      * @return array{id:string,text:string}|null
      */
@@ -93,6 +94,20 @@ final class Keys implements \SslPlugin\Panel\Keys
             $id   = basename($file, '.pem');
             $text = $this->keyExists($id) ? $this->keyText($id) : '';
             if ($text !== '' && in_array(self::publicPart($text), $wanted, true)) {
+                return ['id' => $id, 'text' => $text];
+            }
+        }
+        $earlier = dirname($this->folder, 2) . '/.keys';
+        foreach (is_dir($earlier) && !is_link($earlier) ? (glob($earlier . '/*.key') ?: []) : [] as $file) {
+            if (++$seen > $limit) {
+                break;
+            }
+            $text = !is_link($file) && is_file($file) && filesize($file) < 16384 ? trim((string)@file_get_contents($file)) : '';
+            if ($text !== '' && in_array(self::publicPart($text), $wanted, true)) {
+                // kept as one of ours from now on; the earlier plugin's file is left where it is
+                $id = 'k' . gmdate('Ymd') . bin2hex(random_bytes(6));
+                $this->write($id, $text);
+
                 return ['id' => $id, 'text' => $text];
             }
         }

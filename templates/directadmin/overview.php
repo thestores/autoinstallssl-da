@@ -12,6 +12,7 @@
  * @var bool $scheduled  the cron entry exists
  * @var bool $sandbox
  * @var string $version
+ * @var int $earlier  orders of the earlier plugin AutoInstall SSL 2.0 that are not moved yet
  * @var bool $tssReady  TheSSLStore API credentials are saved for the current mode (live or test)
  * @var string $newVersion  a newer signed version waits on the Updates page, '' when not
  * @var bool $reseller  a reseller's page: only its own account and the accounts it created, no server settings
@@ -54,6 +55,9 @@ $ago = static function (int $time): string {
 <?php endif; ?>
 <?php if (($newVersion ?? '') !== '' && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'info', 'title' => 'Version ' . $newVersion . ' is available', 'text' => 'See what is new and install it on the Updates page.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=update') . '">Updates</a>']) ?>
+<?php endif; ?>
+<?php if (($earlier ?? 0) > 0 && !($reseller ?? false)): ?>
+<?= $this->part('notice', ['tone' => 'info', 'title' => 'Orders of AutoInstall SSL 2.0 found', 'text' => $earlier . ' order(s) the earlier plugin sent but did not install yet can be moved here, so they are finished without the customer.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=move') . '">Move them</a>']) ?>
 <?php endif; ?>
 <?php if (!($tssReady ?? true) && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'warning', 'title' => 'TheSSLStore tokens need your API credentials', 'text' => 'Customers with a TheSSLStore token are told the setup is not finished until you enter your reseller Partner Code and API key' . ($sandbox ? ' for the test environment' : '') . ' in Settings. GoGetSSL tokens work without them.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=settings') . '">Settings</a>']) ?>

@@ -23,6 +23,7 @@ use SslPlugin\Whm\Settings;
  *   ?page=settings  test mode, branding, links, alert e-mails (the same checks as the cPanel and Plesk plugins);
  *                   POST do=credentials: TheSSLStore reseller API credentials (root only), tried at once
  *   ?page=log       what the background runs did lately
+ *   ?page=move      orders of the earlier plugin AutoInstall SSL 2.0 (OldPlugin); POST do=move (one user) / move_all
  *   ?page=update    the signed self-update: a newer version, POST do=check / install / rollback (run in the background)
  */
 final class AdminApp
@@ -50,6 +51,7 @@ final class AdminApp
             'settings' => $this->settings($method, $post),
             'log'      => $this->view->render('directadmin/log', ['lines' => Plugin::tail(200), 'version' => Plugin::version()]),
             'update'   => $this->update($method, $post),
+            'move'     => $this->move($method, $post),
             default    => $this->overview($method, $post),
         };
     }
@@ -87,6 +89,7 @@ final class AdminApp
             'sandbox'   => ($sandbox = Settings::current(Plugin::CONFIG)['environment'] === 'sandbox'),
             'tssReady'  => Credentials::load($this->credentialsFile)->pair($sandbox ? Environment::SANDBOX : Environment::PRODUCTION) !== null,
             'version'   => Plugin::version(),
+            'earlier'   => OldPlugin::waitingCount(OldPlugin::found(), OldPlugin::results()),
             'newVersion' => ($update = self::updater()->state())['available'] ? (string)$update['latest'] : '',
             'pages'     => '/CMD_PLUGINS/' . Plugin::ID . '/index.html',
             'hostname'  => [
@@ -269,6 +272,67 @@ final class AdminApp
         }
 
         return $answer->status === 200 ? true : ($answer->status === 401 || $answer->status === 403 ? false : null);
+    }
+
+    /** @param array<string,mixed> $post */
+    private function move(string $method, array $post): string
+    {
+        $flash   = null;
+        $mode    = Settings::current(Plugin::CONFIG)['environment'] === 'sandbox' ? Environment::SANDBOX : Environment::PRODUCTION;
+        $found   = OldPlugin::found();
+        $do      = (string)($post['do'] ?? '');
+        if ($method === 'POST') {
+            $waiting = OldPlugin::waiting($found, OldPlugin::results());
+            $user    = (string)($post['user'] ?? '');
+            if (!in_array($do, ['move', 'move_all'], true) || !$this->guard->accepts('move', $method, $post)) {
+                $flash = ['tone' => 'warning', 'title' => 'Nothing was changed', 'text' => 'The page was open for too long. Please try again.'];
+            } elseif (Credentials::load($this->credentialsFile)->pair($mode) === null) {
+                $flash = ['tone' => 'warning', 'title' => 'Nothing was moved', 'text' => 'Save your TheSSLStore API credentials for ' . ($mode === Environment::SANDBOX ? 'Test' : 'Live') . ' mode in Settings first: the tokens are read from the orders with them.'];
+            } else {
+                $todo = $do === 'move' ? (isset($found[$user]) ? [$user => $found[$user]] : []) : $waiting;
+                $left = OldPlugin::BATCH;
+                $ok   = 0;
+                $bad  = 0;
+                foreach ($todo as $name => $orders) {
+                    $orders = $do === 'move' ? $orders : array_slice($orders, 0, $left);
+                    if ($orders === [] || $left <= 0) {
+                        break;
+                    }
+                    $left -= count($orders);
+                    foreach (OldPlugin::move((string)$name, $orders, $mode, $this->credentialsFile) as $one) {
+                        $one['ok'] ? $ok++ : $bad++;
+                    }
+                    self::background('scheduler.php', ['--now', '--only=' . $name]);
+                }
+                $more  = $do === 'move_all' && count(OldPlugin::waiting($found, OldPlugin::results())) > 0 && $left <= 0;
+                $flash = [
+                    'tone'  => $bad === 0 ? 'success' : ($ok > 0 ? 'warning' : 'danger'),
+                    'title' => $ok . ' order(s) moved' . ($bad > 0 ? ', ' . $bad . ' not' : ''),
+                    'text'  => ($ok > 0 ? 'They are on the customers\' lists now; the plugin continues them in a moment (validation, install). ' : '')
+                        . ($bad > 0 ? 'The table says why the others were not moved. ' : '')
+                        . ($more ? 'Press "Move all" again for the next ones.' : ''),
+                ];
+            }
+        }
+        $results = OldPlugin::results();
+        $rows    = [];
+        foreach ($found as $user => $orders) {
+            foreach ($orders as $order) {
+                $rows[] = ['user' => $user, 'order' => $order, 'result' => $results[$user][$order] ?? null];
+            }
+        }
+        $earlier = OldPlugin::environment();
+
+        return $this->view->render('directadmin/move', [
+            'flash'     => $flash,
+            'rows'      => $rows,
+            'waiting'   => OldPlugin::waitingCount($found, $results),
+            'installed' => is_dir(OldPlugin::DIR),
+            'ready'     => Credentials::load($this->credentialsFile)->pair($mode) !== null,
+            'sandbox'   => $mode === Environment::SANDBOX,
+            'otherMode' => $earlier !== '' && $earlier !== $mode,
+            'batch'     => OldPlugin::BATCH,
+        ]);
     }
 
     /** @param array<string,mixed> $post */

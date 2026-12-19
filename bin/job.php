@@ -10,6 +10,8 @@ ini_set('serialize_precision', '-1');
  * through DirectAdmin's API with the login key the scheduler passed in SSLPLUGIN_DA_API.
  *
  *   job.php job:run [--sites] [--look=SLOT]   prints the report the scheduler keeps for the administrator's page
+ *   job.php adopt                             orders of the earlier plugin (OldPlugin): {order: token} on stdin,
+ *                                             each token added like one the customer pastes; prints {order: {ok, message}}
  *   job.php version
  */
 
@@ -25,6 +27,7 @@ use SslPlugin\Gateway\CurlTransport;
 use SslPlugin\Order\Enroller;
 use SslPlugin\Order\Installer;
 use SslPlugin\Order\Prover;
+use SslPlugin\Order\Redeemer;
 use SslPlugin\Order\Reissuer;
 use SslPlugin\Store\AccountStore;
 use SslPlugin\Store\ServerId;
@@ -46,13 +49,39 @@ if ($command === 'version') {
     echo Plugin::version(), ' (core ', Version::current(), ', PHP ', PHP_VERSION, ")\n";
     exit(0);
 }
-if ($command !== 'job:run') {
-    fwrite(STDERR, "Commands: version, job:run [--sites] [--look=SLOT]\n");
+if ($command !== 'job:run' && $command !== 'adopt') {
+    fwrite(STDERR, "Commands: version, job:run [--sites] [--look=SLOT], adopt\n");
     exit(2);
 }
 if (posix_geteuid() === 0) {
     fwrite(STDERR, "The job never runs as root.\n");
     exit(2);
+}
+
+if ($command === 'adopt') {
+    try {
+        $user   = posix_getpwuid(posix_geteuid());
+        $config = Config::load(Plugin::CONFIG);
+        $files  = new AccountStore((string)($user['dir'] ?? ''), ServerId::current());
+        $client = new Client(new CurlTransport(), $config->environment(), (new ActivityLog($files->directory()))->gateway(...), Plugin::broker());
+        $redeem = new Redeemer($client, $config->environment(), $files);
+        $tokens = json_decode((string)stream_get_contents(STDIN, 65536), true);
+        $answer = [];
+        foreach (is_array($tokens) ? array_slice($tokens, 0, 200, true) : [] as $order => $token) {
+            try {
+                $done           = $redeem->redeem((string)$token);
+                $names          = implode(', ', array_slice($done['record']->names, 0, 3));
+                $answer[$order] = ['ok' => true, 'message' => ($done['added'] ? 'Added to the customer\'s list' : 'Already on the customer\'s list') . ($names !== '' ? ' (' . $names . ')' : '') . '.'];
+            } catch (Throwable $e) {
+                $answer[$order] = ['ok' => false, 'message' => $e->getMessage()];
+            }
+        }
+        echo json_encode($answer, JSON_UNESCAPED_SLASHES), "\n";
+        exit(0);
+    } catch (Throwable $e) {
+        fwrite(STDERR, get_class($e) . ': ' . $e->getMessage() . "\n");
+        exit(1);
+    }
 }
 
 try {

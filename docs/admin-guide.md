@@ -122,6 +122,27 @@ mode, one for the test environment. *Save and try the credentials* tries each pa
 - Without sudo on the server the install says so; TheSSLStore tokens then wait until sudo is installed and the
   plugin is installed again.
 
+## Moving from AutoInstall SSL 2.0
+
+The earlier plugin *AutoInstall SSL* 2.0 for DirectAdmin (ID `autoinstallssl`) keeps no list of orders and no
+tokens. What it leaves behind is the private key of each order it sent but did not install yet, as
+`~/.keys/<TheSSLStore order number>.key` in the customer's home folder. While such keys exist, the administrator
+overview says so, with a link to *Orders of AutoInstall SSL 2.0* (`?page=move`).
+
+- **Move** (one user) or **Move all** (up to 15 orders at a time) reads each order's token from the order itself
+  with your TheSSLStore API credentials (save them in Settings first; orders are read in the plugin's current
+  mode, live or test) and puts it on that customer's list, with the same checks as a token the customer adds.
+- The plugin then finishes the order as usual (validation, install). When the certificate is issued it finds the
+  key in `~/.keys` and keeps a copy in its own key folder. Nothing is reissued and the customer is not asked for
+  anything.
+- An order of another reseller account, or of the other mode, is not found; the table says so, and the customer
+  can still add the token on the SSL Certificates page.
+- Certificates 2.0 has already installed leave no file behind. The customer adds the order's token on the SSL
+  Certificates page; the plugin takes the installed certificate's key from DirectAdmin and goes on from there.
+- Root only lists the file names; keys are read by the customer's own background run. Tokens are never shown or
+  logged. Both plugins can stay installed side by side; remove 2.0 under Plugin Manager once its orders are moved
+  (the key files stay in the customers' home folders).
+
 ## Languages
 
 The customer pages and alert e-mails follow each user's DirectAdmin language (`language=` in the user's settings).
