@@ -12,6 +12,7 @@
  * @var bool $scheduled  the cron entry exists
  * @var bool $sandbox
  * @var string $version
+ * @var bool $tssReady  TheSSLStore API credentials are saved for the current mode (live or test)
  * @var string $newVersion  a newer signed version waits on the Updates page, '' when not
  * @var bool $reseller  a reseller's page: only its own account and the accounts it created, no server settings
  */
@@ -53,6 +54,9 @@ $ago = static function (int $time): string {
 <?php endif; ?>
 <?php if (($newVersion ?? '') !== '' && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'info', 'title' => 'Version ' . $newVersion . ' is available', 'text' => 'See what is new and install it on the Updates page.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=update') . '">Updates</a>']) ?>
+<?php endif; ?>
+<?php if (!($tssReady ?? true) && !($reseller ?? false)): ?>
+<?= $this->part('notice', ['tone' => 'warning', 'title' => 'TheSSLStore tokens need your API credentials', 'text' => 'Customers with a TheSSLStore token are told the setup is not finished until you enter your reseller Partner Code and API key' . ($sandbox ? ' for the test environment' : '') . ' in Settings. GoGetSSL tokens work without them.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=settings') . '">Settings</a>']) ?>
 <?php endif; ?>
 <?php if ($sandbox && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'warning', 'title' => 'Test mode is on', 'text' => 'Tokens are checked against the test environment and certificates are not trusted by browsers. Switch it off in Settings before customers use the plugin.']) ?>

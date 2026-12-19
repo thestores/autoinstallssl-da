@@ -3,5 +3,6 @@
 # users' certificate lists and keys (~/.sslplugin) are left in their home folders.
 rm -f /etc/cron.d/sslplugin
 rm -rf /var/lib/sslplugin-update
+rm -f /etc/sudoers.d/sslplugin
 echo "Plugin Un-Installed!"
 exit 0

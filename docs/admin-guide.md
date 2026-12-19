@@ -15,6 +15,7 @@ customer, installs the certificate, replaces it when it is reissued or renewed, 
 - DirectAdmin's own PHP at `/usr/local/bin/php` (CustomBuild); the plugin uses no PHP extensions beyond the defaults.
 - Outgoing HTTPS from the server, so the plugin can reach the certificate service.
 - A working mail system on the server, if you want customers to get alerts.
+- `sudo` (`/usr/bin/sudo`), for TheSSLStore tokens only (see *TheSSLStore API credentials*).
 
 ## Install
 
@@ -96,6 +97,31 @@ off, so it doesn't replace the plugin's. When the order ends, DirectAdmin's auto
 on, but only if it had been set up before. **Stop ordering it from an account** takes the host name away from that
 account; the certificate in place stays.
 
+## TheSSLStore API credentials
+
+TheSSLStore certificate tokens (54 characters) no longer work on their own: every call for such a token is made by
+this server with your TheSSLStore reseller **Partner Code** and **API key** (from the API settings of your reseller
+account). Enter them in *Settings → TheSSLStore API credentials*: one pair for live certificates and, if you use Test
+mode, one for the test environment. *Save and try the credentials* tries each pair at once. GoGetSSL tokens
+(64 characters) need nothing here.
+
+- The key is stored for root only (`data/credentials.json`, mode 0600), is never shown again and never reaches a
+  user. Leave the key field empty to keep the saved key.
+- A user's page and background run never call the certificate service with your credentials themselves. They hand
+  each call to the plugin's root relay (`bin/relay.php`) through `sudo`: the install adds
+  `/etc/sudoers.d/sslplugin`, which lets every user run exactly `/usr/local/bin/php -n .../bin/relay.php` as root
+  and nothing else (checked with `visudo` before it is put in place, removed with the plugin). sudo tells the relay
+  which user asked. The relay first checks that the customer's token belongs to the order, allows only the plugin's
+  own calls on that one order, takes your cost out of every answer, and blocks a user for the rest of the hour after
+  30 wrong tokens. It is the same relay the cPanel and Plesk plugins use.
+- Without credentials, customers with such a token are told that you have not finished the setup yet; nothing is
+  lost and everything is tried again once the credentials are saved. The administrator overview shows a notice
+  while the credentials for the current mode (live or test) are missing.
+- With the credentials the server also reads your TheSSLStore product list once a day (`data/relay/`, root only),
+  so the order form knows each product's rules. Prices are not kept and never reach a user.
+- Without sudo on the server the install says so; TheSSLStore tokens then wait until sudo is installed and the
+  plugin is installed again.
+
 ## Languages
 
 The customer pages and alert e-mails follow each user's DirectAdmin language (`language=` in the user's settings).
@@ -139,6 +165,8 @@ the administrator who created the account), with your name from the settings and
 
 - All certificate work runs as the customer, never as root. Private keys stay in the customer's home folder
   (`~/.sslplugin`, readable only by the customer).
+- The one exception is the TheSSLStore relay, a single root command every user may run through sudo; it keeps your
+  API credentials away from the users and checks every request (see *TheSSLStore API credentials*).
 - Root only runs the background job's schedule. For each customer it asks DirectAdmin for a short-lived login
   key, which is never written to disk.
 - Every form is tied to the DirectAdmin session.

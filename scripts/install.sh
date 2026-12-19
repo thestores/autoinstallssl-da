@@ -20,6 +20,9 @@ mkdir -p data/resellers
 chown -R root:root data
 chmod 0755 data
 chmod 0711 data/resellers
+# the TSS relay's own records and the reseller API credentials (credentials.json): root only
+mkdir -p data/relay
+chmod 0700 data/relay
 find data -type f ! -name config.json ! -name 'logo-*' ! -name hostname.json -exec chmod 0600 {} \;
 for f in data/resellers/*.json; do
   [ -f "$f" ] || continue
@@ -40,6 +43,27 @@ cat > /etc/cron.d/sslplugin <<CRON
 $UM $UH * * * root /usr/local/bin/php -n $DIR/bin/update.php check --auto >/dev/null 2>&1
 CRON
 chmod 0644 /etc/cron.d/sslplugin
+
+# the TSS relay (DA-26): every user may run exactly this one command as root, nothing else; the relay takes the user
+# from sudo and checks each request (see bin/relay.php). Put in place only when visudo accepts it.
+if [ -x /usr/bin/sudo ] && [ -d /etc/sudoers.d ]; then
+  RULE=$(mktemp)
+  cat > "$RULE" <<SUDO
+# SSL Certificates plugin for DirectAdmin: users' pages and background runs hand calls for TheSSLStore tokens to the
+# root relay, which holds the hosting provider's API credentials. Exactly this command, without other arguments.
+Cmnd_Alias SSLPLUGIN_RELAY = /usr/local/bin/php -n /usr/local/directadmin/plugins/sslplugin/bin/relay.php
+Defaults!SSLPLUGIN_RELAY !requiretty
+ALL ALL=(root) NOPASSWD: SSLPLUGIN_RELAY
+SUDO
+  if visudo -cqf "$RULE" >/dev/null 2>&1; then
+    install -m 0440 -o root -g root "$RULE" /etc/sudoers.d/sslplugin
+  else
+    echo "WARNING: the sudo rule for TheSSLStore tokens was not accepted by visudo; those tokens will not work."
+  fi
+  rm -f "$RULE"
+else
+  echo "WARNING: sudo is not installed; tokens of TheSSLStore will not work until it is (then install the plugin again)."
+fi
 
 echo "Plugin Installed!"
 exit 0

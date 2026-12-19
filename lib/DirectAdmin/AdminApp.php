@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace SslPlugin\DirectAdmin;
 
 use SslPlugin\Branding\Logo;
+use SslPlugin\Gateway\Credentials;
+use SslPlugin\Gateway\CurlTransport;
+use SslPlugin\Gateway\Environment;
+use SslPlugin\Gateway\Token;
+use SslPlugin\Gateway\TransportException;
 use SslPlugin\View\View;
 use SslPlugin\Web\FormGuard;
 use SslPlugin\Whm\Overview;
@@ -15,15 +20,24 @@ use SslPlugin\Whm\Settings;
  *   ?page=          every user's certificates, from the overview the scheduler keeps; POST do=run starts a run;
  *                   POST do=hostname_on / hostname_off: the server certificate is ordered from this administrator's
  *                   account / from nobody (Hostname)
- *   ?page=settings  test mode, branding, links, alert e-mails (the same checks as the cPanel and Plesk plugins)
+ *   ?page=settings  test mode, branding, links, alert e-mails (the same checks as the cPanel and Plesk plugins);
+ *                   POST do=credentials: TheSSLStore reseller API credentials (root only), tried at once
  *   ?page=log       what the background runs did lately
  *   ?page=update    the signed self-update: a newer version, POST do=check / install / rollback (run in the background)
  */
 final class AdminApp
 {
-    /** @param string $user the administrator who opened the page */
-    public function __construct(private readonly FormGuard $guard, private readonly View $view, private readonly string $user = '')
-    {
+    /**
+     * @param string $user the administrator who opened the page
+     * @param ?\Closure(string,string):?bool $checkCredentials tests: environment + Authorization header -> accepted?
+     */
+    public function __construct(
+        private readonly FormGuard $guard,
+        private readonly View $view,
+        private readonly string $user = '',
+        private readonly string $credentialsFile = Plugin::CREDENTIALS,
+        private readonly ?\Closure $checkCredentials = null,
+    ) {
     }
 
     /**
@@ -70,7 +84,8 @@ final class AdminApp
             'counts'    => $overview->counts,
             'writtenAt' => $overview->writtenAt,
             'scheduled' => is_file('/etc/cron.d/' . Plugin::ID),
-            'sandbox'   => Settings::current(Plugin::CONFIG)['environment'] === 'sandbox',
+            'sandbox'   => ($sandbox = Settings::current(Plugin::CONFIG)['environment'] === 'sandbox'),
+            'tssReady'  => Credentials::load($this->credentialsFile)->pair($sandbox ? Environment::SANDBOX : Environment::PRODUCTION) !== null,
             'version'   => Plugin::version(),
             'newVersion' => ($update = self::updater()->state())['available'] ? (string)$update['latest'] : '',
             'pages'     => '/CMD_PLUGINS/' . Plugin::ID . '/index.html',
@@ -106,7 +121,11 @@ final class AdminApp
     private function settings(string $method, array $post): string
     {
         $saved = Settings::current(Plugin::CONFIG);
-        $state = ['values' => $saved, 'errors' => [], 'flash' => null, 'version' => Plugin::version(), 'logoUri' => Logo::dataUri(Plugin::DATA, $saved['logo'])];
+        $state = ['values' => $saved, 'errors' => [], 'flash' => null, 'version' => Plugin::version(), 'logoUri' => Logo::dataUri(Plugin::DATA, $saved['logo'])]
+            + $this->credentialState(Credentials::load($this->credentialsFile));
+        if ($method === 'POST' && ($post['do'] ?? '') === 'credentials') {
+            return $this->credentials($method, $post, $state);
+        }
         if ($method !== 'POST') {
             return $this->view->render('directadmin/settings', $state);
         }
@@ -149,6 +168,107 @@ final class AdminApp
         }
 
         return $this->view->render('directadmin/settings', $state);
+    }
+
+    /**
+     * Saves TheSSLStore reseller API credentials (Partner Code + API key) for live and test, root only
+     * (data/credentials.json, 0600). Per environment: a new pair replaces the saved one, an empty key keeps the saved
+     * key for the same Partner Code, "remove" forgets the pair. Every saved pair is tried at once, so a typo shows.
+     *
+     * @param array<string,mixed> $post
+     * @param array<string,mixed> $state
+     */
+    private function credentials(string $method, array $post, array $state): string
+    {
+        if (!$this->guard->accepts('credentials', $method, $post)) {
+            $state['flash'] = ['tone' => 'warning', 'title' => 'The credentials were not saved', 'text' => 'The page was open for too long. Please enter them again.'];
+
+            return $this->view->render('directadmin/settings', $state);
+        }
+        $text   = static fn (string $key): string => is_string($post[$key] ?? null) ? trim($post[$key]) : '';
+        $now    = Credentials::load($this->credentialsFile);
+        $next   = $now;
+        $errors = [];
+        foreach ([Environment::PRODUCTION, Environment::SANDBOX] as $mode) {
+            $code = $text('tss_code_' . $mode);
+            $key  = $text('tss_key_' . $mode);
+            $old  = $now->pair($mode);
+            if (isset($post['tss_remove_' . $mode])) {
+                $next = $next->with($mode, null);
+                continue;
+            }
+            if ($code === '' && $key === '') {
+                continue;
+            }
+            if ($key === '' && $old !== null && $old['code'] === $code) {
+                continue;
+            }
+            if ($key === '') {
+                $errors['tss_key_' . $mode] = 'Please enter the API key that belongs to this Partner Code.';
+                continue;
+            }
+            if (!Credentials::valid($code, $key)) {
+                $errors['tss_code_' . $mode] = 'The Partner Code or the API key contains characters they never have. Please copy them again.';
+                continue;
+            }
+            $next = $next->with($mode, ['code' => $code, 'key' => $key]);
+        }
+        if ($errors !== []) {
+            $state['credentialErrors'] = $errors;
+            $state['flash'] = ['tone' => 'danger', 'title' => 'Please check the marked fields', 'text' => 'The credentials were not saved.'];
+
+            return $this->view->render('directadmin/settings', $state);
+        }
+        if (!$next->save($this->credentialsFile)) {
+            $state['flash'] = ['tone' => 'danger', 'title' => 'The credentials could not be saved', 'text' => 'The file could not be written.'];
+
+            return $this->view->render('directadmin/settings', $state);
+        }
+        @chmod($this->credentialsFile, 0600);
+
+        $state  = $this->credentialState($next) + $state;
+        $checks = [];
+        foreach ([Environment::PRODUCTION => 'Live', Environment::SANDBOX => 'Test'] as $mode => $label) {
+            $header = $next->header($mode);
+            if ($header === null) {
+                continue;
+            }
+            $result   = $this->tryCredentials($mode, $header);
+            $checks[] = $label . ': ' . ($result === true ? 'accepted' : ($result === false ? 'NOT accepted - please check the Partner Code and the API key' : 'could not be tried now (no answer)'));
+        }
+        Plugin::log('TheSSLStore API credentials saved by ' . $this->user . ($checks !== [] ? ' (' . implode(', ', $checks) . ')' : ' (none kept)'));
+        $refused = array_filter($checks, static fn (string $line): bool => str_contains($line, 'NOT'));
+        $state['flash'] = [
+            'tone'  => $refused !== [] ? 'warning' : 'success',
+            'title' => 'Credentials saved',
+            'text'  => $checks === [] ? 'No credentials are saved now.' : implode('. ', $checks) . '.',
+        ];
+
+        return $this->view->render('directadmin/settings', $state);
+    }
+
+    /** @return array{credentialHints:array<string,string>,credentialCodes:array<string,string>,credentialErrors:array<string,string>} */
+    private function credentialState(Credentials $credentials): array
+    {
+        return [
+            'credentialHints'  => [Environment::PRODUCTION => $credentials->hint(Environment::PRODUCTION), Environment::SANDBOX => $credentials->hint(Environment::SANDBOX)],
+            'credentialCodes'  => [Environment::PRODUCTION => (string)($credentials->pair(Environment::PRODUCTION)['code'] ?? ''), Environment::SANDBOX => (string)($credentials->pair(Environment::SANDBOX)['code'] ?? '')],
+            'credentialErrors' => [],
+        ];
+    }
+
+    private function tryCredentials(string $mode, string $header): ?bool
+    {
+        if ($this->checkCredentials !== null) {
+            return ($this->checkCredentials)($mode, $header);
+        }
+        try {
+            $answer = (new CurlTransport())->send('GET', (new Environment($mode))->baseFor(Token::VENDOR_TSS) . '/products', ['Accept: application/json', 'Authorization: ' . $header], null, 30);
+        } catch (TransportException) {
+            return null;
+        }
+
+        return $answer->status === 200 ? true : ($answer->status === 401 || $answer->status === 403 ? false : null);
     }
 
     /** @param array<string,mixed> $post */

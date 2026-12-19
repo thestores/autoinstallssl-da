@@ -65,7 +65,7 @@ try {
     $config = Config::load(Plugin::CONFIG);
     $files  = new AccountStore($home, ServerId::current());
     // every Gateway call goes into the account's activity list (?page=activity), like on the pages
-    $client = new Client(new CurlTransport(), $config->environment(), (new ActivityLog($files->directory()))->gateway(...));
+    $client = new Client(new CurlTransport(), $config->environment(), (new ActivityLog($files->directory()))->gateway(...), Plugin::broker());
     $panel  = new Panel($api, $home, $files->directory());
     $keys   = $panel->keys();
     $domains = $panel->domains();

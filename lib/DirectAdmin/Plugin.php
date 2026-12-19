@@ -15,7 +15,8 @@ use SslPlugin\Panel\PanelName;
  *     bin/                 scheduler (root, cron) and job (as each user)
  *     hooks/               DirectAdmin events that start a run for one user
  *     core/                the shared core with this adapter (core/src/DirectAdmin)
- *     data/                config.json (readable by the pages), index.json and job.log (root only)
+ *     data/                config.json (readable by the pages), index.json and job.log (root only),
+ *                          credentials.json (TSS reseller API credentials) and relay/ (root only)
  */
 final class Plugin
 {
@@ -25,6 +26,10 @@ final class Plugin
     public const CONFIG  = self::DATA . '/config.json';
     public const INDEX   = self::DATA . '/index.json';
     public const LOG     = self::DATA . '/job.log';
+    public const CREDENTIALS = self::DATA . '/credentials.json';
+    public const RELAY   = self::DATA . '/relay';
+    /** what the sudoers rule (scripts/install.sh) lets every user run as root, exactly this */
+    public const RELAY_COMMAND = [self::PHP, '-n', self::DIR . '/bin/relay.php'];
     public const PHP     = '/usr/local/bin/php';
     public const DA      = '/usr/local/directadmin/directadmin';
     public const USERS   = '/usr/local/directadmin/data/users';
@@ -33,6 +38,28 @@ final class Plugin
     {
         PanelName::set('DirectAdmin');
         PanelName::setKeyPlace(\SslPlugin\I18n\Lang::t('under SSL Certificates, pasted together with its certificate (DirectAdmin takes no key on its own)'));
+    }
+
+    /**
+     * How Gateway calls for a TSS token reach the hosting provider's API credentials (root only): root runs the
+     * relay itself, a user's page or job asks it through sudo (SudoBroker).
+     */
+    public static function broker(): \SslPlugin\Gateway\Broker
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            return new \SslPlugin\Gateway\RelayBroker(self::relay());
+        }
+
+        return new SudoBroker();
+    }
+
+    public static function relay(): \SslPlugin\Gateway\Relay
+    {
+        if (!is_dir(self::RELAY)) {
+            @mkdir(self::RELAY, 0700, true);
+        }
+
+        return new \SslPlugin\Gateway\Relay(new \SslPlugin\Gateway\CurlTransport(), \SslPlugin\Config::load(self::CONFIG)->environment(), \SslPlugin\Gateway\Credentials::load(self::CREDENTIALS), self::RELAY);
     }
 
     /** Version of the plugin, from plugin.conf. */
