@@ -1,3 +1,12 @@
+0.17.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- Alert e-mails are HTML now, with the hosting provider's logo (PNG or JPEG) and accent colour, and the same plain
+  text beside them for mail programs that show only text (shared core 0.42.1, c0cf409).
+- The shared core leaves prices out of every log and printout.
+- Back on the shared core's main line: the DirectAdmin fixes of 0.14.1 and 0.15.2 are part of it now.
+- Tests: all 321 shared-core tests pass with DirectAdmin's PHP.
+
 0.16.1 (2026-12-19)
 Development version: not for production servers, not public.
 
