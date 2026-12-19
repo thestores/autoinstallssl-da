@@ -1,3 +1,16 @@
+0.15.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- ACME subscriptions (Q-09, as on cPanel): customers connect the ACME subscription they bought (server address, EAB
+  key ID and HMAC key) under SSL Certificates -> ACME subscription. The keys and the certificate authority's terms
+  are checked on the page; the plugin then puts the subscription into DirectAdmin's own ACME settings of each of the
+  customer's domains, and DirectAdmin issues and renews (DirectAdmin serves every website's acme-challenge folder
+  from one root folder, so the plugin cannot prove names itself as on cPanel). Domains with a valid certificate
+  switch at DirectAdmin's next renewal; the page shows when. Single domains can be switched off; removing the
+  subscription puts back each domain's earlier settings.
+- Works with the ACME servers DirectAdmin knows: Sectigo DV/OV/EV, DigiCert, GlobalSign, Google, SSL.com, Actalis,
+  ZeroSSL.
+
 0.14.1 (2026-12-19)
 Development version: not for production servers, not public.
 
