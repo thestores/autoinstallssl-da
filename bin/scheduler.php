@@ -126,6 +126,9 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
         $from = filter_var($from, FILTER_VALIDATE_EMAIL) !== false ? $from : '';
     }
 
+    // alert mails in the user's own DirectAdmin language (English where the plugin has no translation)
+    $language = preg_match('/^language=([A-Za-z_-]{2,10})$/m', $conf, $m) === 1 ? $m[1] : 'en';
+
     $url = trim((string)shell_exec(escapeshellarg(Plugin::DA) . ' api-url --user=' . escapeshellarg($user) . ' 2>/dev/null | tail -n 1'));
     if (!str_starts_with($url, 'http')) {
         Plugin::log('user ' . $user . ': DirectAdmin gave no login key, skipped', 'error');
@@ -137,7 +140,7 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
         [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
         '/',
-        ['PATH' => '/usr/local/bin:/usr/bin:/bin', 'HOME' => (string)$account['dir'], 'USER' => $user, 'LOGNAME' => $user, 'LANG' => 'C', 'SSLPLUGIN_DA_API' => $url, 'SSLPLUGIN_MAIL_FROM' => $from],
+        ['PATH' => '/usr/local/bin:/usr/bin:/bin', 'HOME' => (string)$account['dir'], 'USER' => $user, 'LOGNAME' => $user, 'LANG' => 'C', 'SSLPLUGIN_DA_API' => $url, 'SSLPLUGIN_MAIL_FROM' => $from, 'SSLPLUGIN_LANGUAGE' => $language],
     );
     unset($url);
     if (!is_resource($process)) {

@@ -55,7 +55,7 @@ final class Domains implements \SslPlugin\Panel\Domains
         }
         $answer = $this->api->json('GET', '/api/domain-tls/domains');
         if ($answer['status'] !== 200 || !is_array($answer['data'])) {
-            throw new ApiException('The list of your domains could not be read from DirectAdmin.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The list of your domains could not be read from DirectAdmin.'));
         }
         $main = self::plain((string)($this->userConfig()['domain'] ?? ''));
         $rows = [];

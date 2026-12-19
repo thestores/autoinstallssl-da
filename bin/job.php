@@ -36,6 +36,9 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 require dirname(__DIR__) . '/core/src/Autoload.php';
+// alert e-mails and saved messages in the user's DirectAdmin language, as on the page (before boot(), which sets
+// texts in it)
+\SslPlugin\I18n\Lang::use((string)getenv('SSLPLUGIN_LANGUAGE'));
 Plugin::boot();
 
 $command = $argv[1] ?? 'help';

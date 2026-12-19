@@ -3,6 +3,9 @@
 Your hosting panel installs the SSL certificate you bought (https) and keeps it up to date. All you need is the
 **token** you got with your order.
 
+The page and the alert e-mails follow the language you chose in DirectAdmin. English and French are available;
+any other language shows English.
+
 ## Add a certificate
 
 1. In DirectAdmin open **Extra Features → SSL Certificates** and click **+ Add certificate**.

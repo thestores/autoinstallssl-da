@@ -96,6 +96,12 @@ off, so it doesn't replace the plugin's. When the order ends, DirectAdmin's auto
 on, but only if it had been set up before. **Stop ordering it from an account** takes the host name away from that
 account; the certificate in place stays.
 
+## Languages
+
+The customer pages and alert e-mails follow each user's DirectAdmin language (`language=` in the user's settings).
+English and French are included; any other language shows English. The administrator and reseller pages are in
+English.
+
 ## Settings
 
 | Setting | What it does |

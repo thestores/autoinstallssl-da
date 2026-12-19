@@ -25,6 +25,7 @@ fi
 bash tools/build.sh
 tar -czf - -C dist/build . | S "rm -rf $DIR && mkdir -p $DIR && tar -xzf - -C $DIR"
 
+if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then python tools/i18n.py || exit 1; fi
 if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then
   S "cd $DIR && fail=0; for f in \$(find . -name '*.php' -o -name '*.html' -path './user/*' -o -name '*.raw' -path './user/*' -o -name '*.html' -path './reseller/*' -o -name '*.html' -path './admin/*'); do $PHP -n -l \"\$f\" >/dev/null 2>/tmp/lint.err || { cat /tmp/lint.err; fail=1; }; done; for f in hooks/*.sh scripts/*.sh; do bash -n \"\$f\" || fail=1; done; [ \$fail = 0 ] && echo \"lint OK\"; exit \$fail"
 fi

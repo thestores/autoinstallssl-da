@@ -38,7 +38,7 @@ final class Keys implements \SslPlugin\Panel\Keys
         $key = @openssl_pkey_new($options);
         $pem = '';
         if ($key === false || !openssl_pkey_export($key, $pem)) {
-            throw new PanelException('The private key could not be created.');
+            throw new PanelException(\SslPlugin\I18n\Lang::t('The private key could not be created.'));
         }
         while (openssl_error_string() !== false) {
         }
@@ -53,7 +53,7 @@ final class Keys implements \SslPlugin\Panel\Keys
         $path = $this->path($keyId);
         $text = $path === '' || !is_file($path) || is_link($path) ? false : @file_get_contents($path);
         if ($text === false || trim($text) === '') {
-            throw new PanelException('The private key is no longer on this server.');
+            throw new PanelException(\SslPlugin\I18n\Lang::t('The private key is no longer on this server.'));
         }
 
         return trim($text);
@@ -143,7 +143,7 @@ final class Keys implements \SslPlugin\Panel\Keys
     private function write(string $id, string $pem): void
     {
         if (is_link($this->folder) || (!is_dir($this->folder) && !@mkdir($this->folder, 0700, true) && !is_dir($this->folder))) {
-            throw new PanelException('The folder for private keys could not be created in your home directory.');
+            throw new PanelException(\SslPlugin\I18n\Lang::t('The folder for private keys could not be created in your home directory.'));
         }
         @chmod($this->folder, 0700);
         $path = $this->path($id);
@@ -153,7 +153,7 @@ final class Keys implements \SslPlugin\Panel\Keys
         umask($old);
         if (!$ok) {
             @unlink($temp);
-            throw new PanelException('The private key could not be saved (is the disk full?).');
+            throw new PanelException(\SslPlugin\I18n\Lang::t('The private key could not be saved (is the disk full?).'));
         }
     }
 

@@ -70,7 +70,7 @@ final class ProofZones implements \SslPlugin\Panel\ProofZones
                 'ttl'    => '300',
             ]);
         } catch (ApiException $e) {
-            throw new ProofException('DirectAdmin could not add the DNS record. ' . $e->getMessage());
+            throw new ProofException(\SslPlugin\I18n\Lang::t('DirectAdmin could not add the DNS record.') . ' ' . $e->getMessage());
         }
         unset($this->records[$zone]);
     }
@@ -146,10 +146,10 @@ final class ProofZones implements \SslPlugin\Panel\ProofZones
         $label = '/^(?:\*\.)?(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?$/';
         if (!in_array($type, self::TYPES, true) || $zone === '' || !in_array($zone, $this->domains->zones(), true)
             || !preg_match($label, $host) || ($host !== $zone && !str_ends_with($host, '.' . $zone))) {
-            throw new ProofException('The certificate authority gave a DNS record the plugin does not accept.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a DNS record the plugin does not accept.'));
         }
         if ($value === '' || strlen($value) > 255 || preg_match('/[\x00-\x1f\x7f"\\\\]/', $value) || ($type === 'CNAME' && !preg_match($label, $value))) {
-            throw new ProofException('The certificate authority gave a DNS record value the plugin does not accept.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a DNS record value the plugin does not accept.'));
         }
 
         return [$zone, $host, $type, $value];

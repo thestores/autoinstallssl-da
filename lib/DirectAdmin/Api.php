@@ -33,7 +33,7 @@ final class Api
         $user = (string)getenv('USERNAME');
         $port = (int)(getenv('SERVER_PORT') ?: 2222);
         if ($id === '' || $key === '' || !self::validUser($user)) {
-            throw new ApiException('The DirectAdmin session was not found.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The DirectAdmin session was not found.'));
         }
 
         return new self(self::local($port), ['Cookie: session=' . $id . '; key=' . $key], $user);
@@ -49,7 +49,7 @@ final class Api
         $user = rawurldecode((string)($part['user'] ?? ''));
         $key  = rawurldecode((string)($part['pass'] ?? ''));
         if (!is_array($part) || !self::validUser($user) || $key === '') {
-            throw new ApiException('The DirectAdmin login key for the background job is missing.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The DirectAdmin login key for the background job is missing.'));
         }
 
         return new self(self::local((int)($part['port'] ?? 2222)), ['Authorization: Basic ' . base64_encode($user . ':' . $key)], $user);
@@ -98,11 +98,11 @@ final class Api
         [$status, $raw] = $this->send($post ? 'POST' : 'GET', '/' . $command . ($post ? '' : '?' . $query), $headers, $post ? $query : null);
         $data = json_decode($raw, true);
         if (!is_array($data)) {
-            throw new ApiException('DirectAdmin gave an answer the plugin cannot read (' . $command . ', HTTP ' . $status . ').');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('DirectAdmin gave an answer the plugin cannot read ({command}, HTTP {status}).', ['command' => $command, 'status' => $status]));
         }
         if (isset($data['error']) && (string)$data['error'] !== '' && (string)$data['error'] !== '0') {
             $reason = trim((string)($data['result'] ?? $data['details'] ?? $data['error']));
-            throw new ApiException('DirectAdmin refused the request: ' . ($reason !== '' ? $reason : 'no reason given') . '.');
+            throw new ApiException(($reason !== '' ? \SslPlugin\I18n\Lang::t('DirectAdmin refused the request: {reason}.', ['reason' => rtrim($reason, '.')]) : \SslPlugin\I18n\Lang::t('DirectAdmin refused the request without a reason.')));
         }
 
         return $data;
@@ -115,7 +115,7 @@ final class Api
     private function send(string $method, string $path, array $headers, ?string $body): array
     {
         if (!function_exists('curl_init')) {
-            throw new ApiException('PHP has no curl on this server.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('PHP has no curl on this server.'));
         }
         $curl = curl_init($this->base . $path);
         curl_setopt_array($curl, [
@@ -138,10 +138,10 @@ final class Api
         $error  = curl_error($curl);
         curl_close($curl);
         if ($raw === false || $status === 0) {
-            throw new ApiException('DirectAdmin could not be reached on this server' . ($error !== '' ? ' (' . $error . ')' : '') . '.');
+            throw new ApiException(($error !== '' ? \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server ({error}).', ['error' => $error]) : \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server.')));
         }
         if ($status === 401 || $status === 403) {
-            throw new ApiException('DirectAdmin did not accept the login (HTTP ' . $status . '). Please log in again.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('DirectAdmin did not accept the login (HTTP {status}). Please log in again.', ['status' => $status]));
         }
 
         return [$status, (string)$raw];

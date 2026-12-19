@@ -12,6 +12,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/core/src/Autoload.php';
 
 use SslPlugin\DirectAdmin\UserPage;
+use SslPlugin\I18n\Lang;
 use SslPlugin\View\View;
 
 $page   = new UserPage();
@@ -25,7 +26,7 @@ try {
 } catch (Throwable $e) {
     // never a blank page or a PHP error for the user; the detail goes to DirectAdmin's error log
     error_log('sslplugin: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    $content = $view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The page could not be shown.', 'code' => 'PAGE']);
+    $content = $view->render('cpanel/problem', ['title' => Lang::t('Something went wrong'), 'text' => Lang::t('The page could not be shown.'), 'code' => 'PAGE']);
 }
 
 $accent = $config->accentColour();
@@ -44,6 +45,7 @@ $help   = $config->supportUrl();
 <?php endif; ?>
 <?= $content ?>
 <?php if ($help !== ''): ?>
-    <p class="sp-small sp-muted sp-foot">Need help? <a href="<?= View::e($help) ?>" target="_blank" rel="noopener noreferrer">Contact support</a></p>
+    <p class="sp-small sp-muted sp-foot"><?= View::e(Lang::t('Need help?')) ?> <a href="<?= View::e($help) ?>" target="_blank" rel="noopener noreferrer"><?= View::e(Lang::t('Contact support')) ?></a></p>
 <?php endif; ?>
 </div>
+<script><?= (string)@file_get_contents($core . '/assets/sslplugin.js') ?></script>

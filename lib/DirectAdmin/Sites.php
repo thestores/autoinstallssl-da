@@ -192,7 +192,7 @@ final class Sites implements \SslPlugin\Panel\Sites
     {
         $answer = $this->api->json('GET', '/api/server-tls/acme-config');
         if ($answer['status'] !== 200 || !is_array($answer['data'])) {
-            throw new ApiException('The ACME settings of the server certificate could not be read.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be read.'));
         }
 
         return $answer['data'];
@@ -213,7 +213,7 @@ final class Sites implements \SslPlugin\Panel\Sites
         }
         $answer = $this->api->json('PUT', '/api/server-tls/acme-config', $config);
         if ($answer['status'] >= 300) {
-            throw new ApiException('The ACME settings of the server certificate could not be changed.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be changed.'));
         }
     }
 
@@ -272,7 +272,7 @@ final class Sites implements \SslPlugin\Panel\Sites
     {
         $answer = $this->api->json('GET', $this->path($domain) . '/acme-config');
         if ($answer['status'] !== 200 || !is_array($answer['data'])) {
-            throw new ApiException('The ACME settings of ' . $this->parent($domain) . ' could not be read.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of {domain} could not be read.', ['domain' => $this->parent($domain)]));
         }
 
         return $answer['data'];
@@ -296,7 +296,7 @@ final class Sites implements \SslPlugin\Panel\Sites
         }
         $answer = $this->api->json('PUT', $this->path($domain) . '/acme-config', $config);
         if ($answer['status'] >= 300) {
-            throw new ApiException('The ACME settings of ' . $this->parent($domain) . ' could not be changed.');
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of {domain} could not be changed.', ['domain' => $this->parent($domain)]));
         }
     }
 

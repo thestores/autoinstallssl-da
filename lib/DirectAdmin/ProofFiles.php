@@ -29,7 +29,7 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
             return self::placeForHostname($fileName, $content);
         }
         if (trim($websiteFolder) === '') {
-            throw new ProofException('This domain pointer redirects to its domain, so the certificate authority cannot read a validation file on it. Choose a DNS record as the proof for this name.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('This domain pointer redirects to its domain, so the certificate authority cannot read a validation file on it. Choose a DNS record as the proof for this name.'));
         }
 
         return $this->files->place($websiteFolder, $fileName, $content);
@@ -56,14 +56,14 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
     {
         $folder = Hostname::FOLDER;
         if (!ProofFile::safeName($fileName)) {
-            throw new ProofException('The certificate authority gave a file name the plugin does not accept.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a file name the plugin does not accept.'));
         }
         if (is_link(Hostname::ROOT . '/.well-known') || is_link($folder) || !is_dir($folder) || fileowner($folder) !== posix_geteuid()) {
-            throw new ProofException('The validation folder of the server host name (' . $folder . ') is not ready. Open SSL Certificates at the administrator level once, or let the next background run (ten minutes) set it up again.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The validation folder of the server host name ({folder}) is not ready. Open SSL Certificates at the administrator level once, or let the next background run (ten minutes) set it up again.', ['folder' => $folder]));
         }
         $path = $folder . '/' . $fileName;
         if (is_link($path)) {
-            throw new ProofException('The validation file on the website is a link, so it was left alone.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The validation file on the website is a link, so it was left alone.'));
         }
         if (is_file($path) && @file_get_contents($path) === $content) {
             return $path;
@@ -71,7 +71,7 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
         $temp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($temp, $content, LOCK_EX) === false || !@chmod($temp, 0644) || !@rename($temp, $path)) {
             @unlink($temp);
-            throw new ProofException('The validation file could not be written to ' . $folder . '.');
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The validation file could not be written to {folder}.', ['folder' => $folder]));
         }
 
         return $path;

@@ -32,7 +32,7 @@ final class Plugin
     public static function boot(): void
     {
         PanelName::set('DirectAdmin');
-        PanelName::setKeyPlace('under SSL Certificates, pasted together with its certificate (DirectAdmin takes no key on its own)');
+        PanelName::setKeyPlace(\SslPlugin\I18n\Lang::t('under SSL Certificates, pasted together with its certificate (DirectAdmin takes no key on its own)'));
     }
 
     /** Version of the plugin, from plugin.conf. */
