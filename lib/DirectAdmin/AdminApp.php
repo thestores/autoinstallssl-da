@@ -109,8 +109,22 @@ final class AdminApp
         if (!$on) {
             Hostname::disable();
             Plugin::log('server certificate: ' . $this->user . ' stopped ordering it from an account');
+            $title = 'The server certificate is no longer ordered from an account';
+            // DirectAdmin's own ACME for the host name was switched off while the plugin looked after it: back on, so
+            // the certificate in place does not just run out
+            try {
+                $back = Hostname::acmeBack(Api::fromPage());
+            } catch (ApiException $e) {
+                return ['tone' => 'warning', 'title' => $title, 'text' => 'DirectAdmin\'s own renewal of the server certificate could not be switched back on (' . $e->getMessage() . '). Check it under Server Manager > SSL Certificates.'];
+            }
+            if ($back) {
+                Plugin::log('server certificate: DirectAdmin\'s own ACME switched back on');
 
-            return ['tone' => 'success', 'title' => 'The server certificate is no longer ordered from an account', 'text' => 'The certificate in place stays until something else replaces it. An order that is still running ends on its own.'];
+                return ['tone' => 'success', 'title' => $title, 'text' => 'DirectAdmin renews it itself again, with the ACME settings it had before; the certificate in place stays until then.'];
+            }
+            $ends = (int)(Hostname::installed()['not_after'] ?? 0);
+
+            return ['tone' => 'warning', 'title' => $title, 'text' => 'Nothing renews the certificate in place now' . ($ends > 0 ? ' (it ends on ' . gmdate('j M Y', $ends) . ')' : '') . ': set up DirectAdmin\'s own certificate for the host name under Server Manager > SSL Certificates, or order it here again.'];
         }
         try {
             Hostname::enable($this->user);

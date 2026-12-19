@@ -187,34 +187,9 @@ final class Sites implements \SslPlugin\Panel\Sites
         $this->refuseOnError($save, 'DirectAdmin could not install the server certificate');
     }
 
-    /** @return array<string,mixed> */
-    private function serverAcme(): array
-    {
-        $answer = $this->api->json('GET', '/api/server-tls/acme-config');
-        if ($answer['status'] !== 200 || !is_array($answer['data'])) {
-            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be read.'));
-        }
-
-        return $answer['data'];
-    }
-
-    /** DirectAdmin's own ACME for the host name on or off (it would replace a certificate it does not manage). */
     private function setServerAcme(bool $on): void
     {
-        $config = $this->serverAcme();
-        if ((bool)($config['enabled'] ?? false) === $on) {
-            return;
-        }
-        $config['enabled'] = $on;
-        foreach ($config as $field => $value) {
-            if ($value === [] && $field !== 'additionalDomains') {
-                $config[$field] = new \stdClass(); // dnsEnvironment is a JSON object (see setSkipped)
-            }
-        }
-        $answer = $this->api->json('PUT', '/api/server-tls/acme-config', $config);
-        if ($answer['status'] >= 300) {
-            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be changed.'));
-        }
+        Hostname::setAcme($this->api, $on);
     }
 
     /**
@@ -224,10 +199,9 @@ final class Sites implements \SslPlugin\Panel\Sites
     private function serverHandBack(): bool
     {
         try {
-            if ((string)($this->serverAcme()['provider'] ?? '') === '') {
+            if (!Hostname::acmeBack($this->api)) {
                 return false;
             }
-            $this->setServerAcme(true);
             $this->api->json('POST', '/api/server-tls/obtain');
         } catch (ApiException $e) {
             return false;

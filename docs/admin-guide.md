@@ -100,7 +100,9 @@ from a token too:
 When the plugin installs the certificate, DirectAdmin's own automatic certificate for the host name is switched
 off, so it doesn't replace the plugin's. When the order ends, DirectAdmin's automatic certificate is switched back
 on, but only if it had been set up before. **Stop ordering it from an account** takes the host name away from that
-account; the certificate in place stays.
+account; the certificate in place stays, and DirectAdmin's automatic certificate is switched back on if it had been
+set up before (it then replaces the certificate when that is due). If it never was, the page says so with the date
+the certificate ends: set it up under Server Manager > SSL Certificates, or order the certificate here again.
 
 ## TheSSLStore API credentials
 

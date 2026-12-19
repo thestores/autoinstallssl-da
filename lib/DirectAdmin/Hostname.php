@@ -80,6 +80,50 @@ final class Hostname
     }
 
     /** Root only: nobody orders the host name's certificate any more (the certificate in place stays). */
+    /** @return array<string,mixed> DirectAdmin's ACME settings of the host name's certificate */
+    public static function acme(Api $api): array
+    {
+        $answer = $api->json('GET', '/api/server-tls/acme-config');
+        if ($answer['status'] !== 200 || !is_array($answer['data'])) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be read.'));
+        }
+
+        return $answer['data'];
+    }
+
+    /** DirectAdmin's own ACME for the host name on or off (it would replace a certificate it does not manage). */
+    public static function setAcme(Api $api, bool $on): void
+    {
+        $config = self::acme($api);
+        if ((bool)($config['enabled'] ?? false) === $on) {
+            return;
+        }
+        $config['enabled'] = $on;
+        foreach ($config as $field => $value) {
+            if ($value === [] && $field !== 'additionalDomains') {
+                $config[$field] = new \stdClass(); // dnsEnvironment is a JSON object (see Sites::setSkipped)
+            }
+        }
+        $answer = $api->json('PUT', '/api/server-tls/acme-config', $config);
+        if ($answer['status'] >= 300) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of the server certificate could not be changed.'));
+        }
+    }
+
+    /**
+     * DirectAdmin renews the host name's certificate itself again, when its ACME was set up before (a provider is
+     * chosen): switched on, it replaces the certificate when that is due. False when no provider was ever chosen.
+     */
+    public static function acmeBack(Api $api): bool
+    {
+        if ((string)(self::acme($api)['provider'] ?? '') === '') {
+            return false;
+        }
+        self::setAcme($api, true);
+
+        return true;
+    }
+
     public static function disable(): void
     {
         @unlink(self::FILE);
