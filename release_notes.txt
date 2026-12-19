@@ -1,3 +1,11 @@
+0.15.1 (2026-12-19)
+Development version: not for production servers, not public.
+
+- Lowest DirectAdmin version 1.712 (Q-06, from DirectAdmin's changelog: ACME settings with EAB keys per domain came
+  in 1.711, the hook that reports certificate changes in 1.712). The install warns and the administrator overview
+  says so on an older DirectAdmin.
+- Checked on DirectAdmin 1.717 (background runs, customer pages, ACME subscription, administrator pages).
+
 0.15.0 (2026-12-19)
 Development version: not for production servers, not public.
 
