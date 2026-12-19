@@ -18,7 +18,7 @@ S() { ssh -i "$KEY" -o BatchMode=yes -o LogLevel=ERROR "$HOST" "$@"; }
 
 if [ "$WHAT" = core ] || [ "$WHAT" = all ]; then
   . ./core.lock
-  git -C "$CORE_REPO" archive --format=tar "$CORE_REF" src templates tests | S "rm -rf dadev/core && mkdir -p dadev/core && tar -xf - -C dadev/core && cd dadev/core && $PHP -n tests/run.php 2>&1 | tail -n 5"
+  git -C "$CORE_REPO" archive --format=tar "$CORE_REF" src templates tests locales VERSION packaging pages | S "rm -rf dadev/core && mkdir -p dadev/core && tar -xf - -C dadev/core && cd dadev/core && $PHP -n tests/run.php 2>&1 | tail -n 5"
   [ "$WHAT" = core ] && exit 0
 fi
 
