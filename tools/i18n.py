@@ -14,7 +14,7 @@ def entries(text):
     return set(m.group(1) for m in re.finditer(r"^\s*" + LIT + r"\s*=>", text, re.M))
 
 used = set()
-for f in glob.glob('lib/DirectAdmin/*.php') + glob.glob('user/*') + glob.glob('bin/*.php'):
+for f in glob.glob('lib/DirectAdmin/*.php') + glob.glob('user/*') + glob.glob('bin/*.php') + glob.glob('templates/directadmin/*.php'):
     for m in re.finditer(r"(?:Lang::t|\$t|\$th|\$tr)\(\s*" + LIT, open(f, encoding='utf-8').read()):
         used.add(m.group(1))
 

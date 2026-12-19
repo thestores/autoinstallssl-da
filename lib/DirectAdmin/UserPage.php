@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SslPlugin\DirectAdmin;
 
+use SslPlugin\Acme\AcmeSettings;
 use SslPlugin\Config;
+use SslPlugin\I18n\Lang;
 use SslPlugin\Gateway\Client;
 use SslPlugin\Gateway\CurlTransport;
 use SslPlugin\Panel\WebLook;
@@ -65,16 +67,114 @@ final class UserPage
         }
         $account = posix_getpwuid(posix_geteuid());
         $home    = (string)($account['dir'] ?? '');
-        $store   = new AccountStore($home, ServerId::current());
+        $store   = $this->store = new AccountStore($home, ServerId::current());
         $panel   = new Panel(Api::fromPage(), $home, $store->directory());
         $this->app = new App($store, new Client(new CurlTransport(), $this->config->environment(), (new ActivityLog($store->directory()))->gateway(...), Plugin::broker()), $this->config, $this->guard, $this->view, $panel, WebLook::fetch(...));
         $this->app->offersDownloads = true; // the download forms post to index.raw, see pointDownloads()
+        // the account's own ACME subscription: the list links to ?page=acme, which acmePage() answers (not the core)
+        $this->app->acme            = $panel->acme()->issuer;
         $this->panel = $panel;
 
         return $this->app;
     }
 
     private ?Panel $panel = null;
+    private ?AccountStore $store = null;
+
+    /** The page for this request: the core's, except the ACME subscription page (acmePage). */
+    public function handle(): string
+    {
+        $app = $this->app();
+        if (($this->query['page'] ?? '') === 'acme') {
+            return $this->acmePage();
+        }
+
+        return $app->handle($this->method, $this->query, $this->post());
+    }
+
+    /**
+     * The account's own ACME subscription, with the core's page: the core's ACME client registers the account with
+     * the subscription (terms, wrong keys), DirectAdmin's own ACME then issues per domain (AcmeSubscription).
+     */
+    private function acmePage(): string
+    {
+        $acme   = $this->panel->acme();
+        $issuer = $acme->issuer;
+        $post   = $this->post;
+        $saved  = $issuer->settings();
+        $values = ['directory' => $saved?->directory ?? '', 'kid' => $saved?->kid ?? ''];
+        $errors = [];
+        $terms  = '';
+        $flash  = null;
+        $do     = is_string($post['do'] ?? null) ? $post['do'] : '';
+        $isPost = strtoupper($this->method) === 'POST';
+        try {
+            if ($isPost && !$this->guard->accepts('acme', $this->method, $post)) {
+                $flash = ['title' => Lang::t('Nothing was changed'), 'text' => Lang::t('The page was open for too long. Please try again.'), 'tone' => 'warning'];
+            } elseif ($isPost && $do === 'remove') {
+                $acme->disconnect();
+                $saved  = null;
+                $values = ['directory' => '', 'kid' => ''];
+                $flash  = ['title' => Lang::t('ACME subscription removed'), 'text' => Lang::t('No new certificates come from it. The certificates already on your websites stay until they end.'), 'tone' => 'success'];
+            } elseif ($isPost && $do === 'site') {
+                $website = is_string($post['website'] ?? null) ? strtolower($post['website']) : '';
+                if (in_array($website, array_column($acme->rows($this->store->read()), 'website'), true)) {
+                    $acme->setOn($website, ($post['on'] ?? '') === '1', $this->store->read());
+                    $flash = ['title' => Lang::t('Saved'), 'text' => ($post['on'] ?? '') === '1' ? Lang::t('{website} gets its certificate from the subscription.', ['website' => $website]) : Lang::t('{website} is left out of the subscription.', ['website' => $website]), 'tone' => 'success'];
+                }
+            } elseif ($isPost && $do === 'connect') {
+                $values = ['directory' => trim(is_string($post['directory'] ?? null) ? $post['directory'] : ''), 'kid' => trim(is_string($post['kid'] ?? null) ? $post['kid'] : '')];
+                $hmac   = AcmeSettings::normaliseHmac(is_string($post['hmac'] ?? null) ? $post['hmac'] : '');
+                if ($hmac === '' && $saved !== null && $saved->directory === $values['directory'] && $saved->kid === $values['kid']) {
+                    $hmac = $saved->hmacKey();
+                }
+                if (AcmeSettings::directoryError($values['directory']) !== null) {
+                    $errors['directory'] = Lang::t('Please enter the ACME server address as it came with the subscription, starting with https://.');
+                } elseif (AcmeSubscription::provider($values['directory']) === null) {
+                    $errors['directory'] = Lang::t('DirectAdmin cannot get certificates from this ACME server. It works with the ACME servers of Sectigo, DigiCert, GlobalSign, Google, SSL.com, Actalis and ZeroSSL.');
+                }
+                if (AcmeSettings::kidError($values['kid']) !== null) {
+                    $errors['kid'] = Lang::t('The EAB key ID contains characters it never has. Please copy it again.');
+                }
+                if (AcmeSettings::hmacError($hmac) !== null) {
+                    $errors['hmac'] = $hmac === '' ? Lang::t('Please enter the EAB HMAC key.') : Lang::t('The EAB HMAC key contains characters it never has. Please copy it again.');
+                }
+                if ($errors === []) {
+                    $accepted = ($post['accept'] ?? '') === '1' && is_string($post['terms'] ?? null) ? $post['terms'] : '';
+                    try {
+                        $this->store->prepare();
+                        $result = $issuer->connect(new AcmeSettings(rtrim($values['directory'], '/'), $values['kid'], $hmac), $accepted);
+                        if ($result['registered']) {
+                            $saved = $issuer->settings();
+                            $acme->apply($this->store->read());
+                            $flash = ['title' => Lang::t('ACME subscription connected'), 'text' => Lang::t('A domain without a certificate gets one from the subscription in a few minutes; a domain that has a valid certificate switches when DirectAdmin renews it. Names that are not on the subscription are left out.'), 'tone' => 'success'];
+                        } else {
+                            $terms = $result['terms'];
+                            if ($accepted !== '') {
+                                $errors['accept'] = Lang::t('The certificate authority changed its terms. Please read and accept them again.');
+                            }
+                        }
+                    } catch (\SslPlugin\Acme\AcmeException $e) {
+                        $errors['directory'] = Lang::t('The ACME server refused the subscription: {reason}', ['reason' => $e->getMessage()]);
+                    }
+                }
+            }
+        } catch (ApiException $e) {
+            $flash = ['title' => Lang::t('DirectAdmin did not take the change'), 'text' => $e->getMessage(), 'tone' => 'danger'];
+        }
+        $connected = $acme->connected();
+
+        return $this->view->render('directadmin/acme', [
+            'connected' => $connected,
+            'server'    => $connected && $saved !== null ? $saved->directory : '',
+            'kidEnd'    => $connected && $saved !== null ? substr($saved->kid, -4) : '',
+            'values'    => $values,
+            'errors'    => $errors,
+            'terms'     => $terms,
+            'websites'  => $connected ? $acme->rows($this->store->read()) : [],
+            'flash'     => $flash,
+        ]);
+    }
 
     /**
      * The request as the core gets it. A redirecting domain pointer cannot show a validation file (every address of

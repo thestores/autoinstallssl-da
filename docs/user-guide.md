@@ -76,6 +76,25 @@ private key made there), the page shows **Needs your decision**. Your website ke
 - **Leave it to the other system:** this server stops replacing the certificate and only installs a new version
   once its key is here.
 
+## ACME subscription
+
+If you bought an ACME subscription (for example Sectigo DV through ACME) instead of a single certificate, open
+*SSL Certificates → ACME subscription* and paste what your certificate seller shows for it: the ACME server address,
+the EAB key ID and the EAB HMAC key. The first time, the certificate authority's terms are shown; tick that you accept
+them and connect again.
+
+- The plugin puts the subscription into DirectAdmin's own ACME settings of each of your domains, and DirectAdmin
+  gets the certificates (domain and www) and renews them. A domain without a valid certificate gets one within a few
+  minutes; a domain that has one switches at DirectAdmin's next renewal of it (the page shows the date).
+- Subdomains and domain pointers follow their domain. mail, ftp, pop and smtp names are left out while the
+  subscription is used.
+- Switch single domains off on the same page; they go back to what they had before. A domain a certificate order of
+  yours already looks after is left alone.
+- *Remove* takes the subscription away; your domains get their earlier settings back, and the certificates already
+  on them stay until DirectAdmin renews them.
+- DirectAdmin works with the ACME servers of Sectigo, DigiCert, GlobalSign, Google, SSL.com, Actalis and ZeroSSL.
+  The HMAC key is kept in your home folder (readable only by you) and in DirectAdmin's settings of the domain.
+
 ## Moved from another server
 
 After an account is moved or restored from another server, the list says so and nothing is checked or installed

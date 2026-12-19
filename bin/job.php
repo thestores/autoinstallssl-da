@@ -135,6 +135,23 @@ try {
             fwrite(STDERR, 'handover: ' . $e->getMessage() . "\n"); // tried again on the next run
         }
     }
+    // the account's own ACME subscription: new domains and changed keys reach DirectAdmin's ACME settings, which
+    // issues and renews by itself (AcmeSubscription)
+    if (!$files->isFromAnotherServer($data)) {
+        try {
+            $acme = $panel->acme();
+            if ($acme->connected()) {
+                $acme->apply($data);
+                foreach ($acme->rows($data) as $row) {
+                    if ($row['on'] && !$row['taken']) {
+                        $report['certificates'][] = ['name' => $row['website'], 'names' => count($row['issued_names']), 'stage' => $row['not_after'] > 0 ? 'issued' : 'pending', 'installed' => $row['not_after'] > 0, 'not_after' => $row['not_after'], 'order_ends' => 0, 'sites' => [$row['website']], 'problem' => $row['problem'] !== '' ? 'ACME: ' . $row['problem'] : '', 'checked_at' => time()];
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            fwrite(STDERR, 'acme: ' . $e->getMessage() . "\n"); // tried again on the next run
+        }
+    }
     echo json_encode($report, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 } catch (Throwable $e) {

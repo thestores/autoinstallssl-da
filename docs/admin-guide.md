@@ -143,6 +143,25 @@ overview says so, with a link to *Orders of AutoInstall SSL 2.0* (`?page=move`).
   logged. Both plugins can stay installed side by side; remove 2.0 under Plugin Manager once its orders are moved
   (the key files stay in the customers' home folders).
 
+## ACME subscriptions
+
+Customers who bought an ACME subscription (the server address and EAB keys their seller shows) connect it
+themselves under *SSL Certificates → ACME subscription*. The plugin checks the keys with the certificate authority
+(and shows its terms), then writes the subscription into DirectAdmin's own ACME settings of each of the customer's
+domains (provider + EAB, as on DirectAdmin's SSL page) and asks DirectAdmin for the certificates. DirectAdmin proves,
+issues and renews them as root, like Let's Encrypt.
+
+- Why not the plugin's own ACME client, as on cPanel: DirectAdmin answers `/.well-known/acme-challenge` of every
+  website from one root folder (`/var/www/html`), so a customer cannot place an http-01 proof, and a customer who
+  could would be able to prove other customers' domains.
+- DirectAdmin keeps a valid certificate until its renewal (65 % of its life), so a domain that has one switches then.
+- One provider per DirectAdmin domain: subdomains and pointers follow it. mail/ftp/pop/smtp go on the domain's skip
+  list while the subscription is used, so a name the subscription lacks does not fail the whole order.
+- Removing the subscription, or switching a domain off, puts back the domain's earlier settings.
+- Only DirectAdmin's known ACME servers work (Sectigo DV/OV/EV, DigiCert, GlobalSign, Google, SSL.com, Actalis,
+  ZeroSSL); GoGetSSL and TheSSLStore subscriptions use Sectigo and DigiCert.
+- The overview shows these domains with the others. Nothing is needed from you.
+
 ## Languages
 
 The customer pages and alert e-mails follow each user's DirectAdmin language (`language=` in the user's settings).

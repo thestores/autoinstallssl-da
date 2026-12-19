@@ -22,7 +22,7 @@ $view   = $page->view;
 
 try {
     // the Download card's forms go to index.raw, which can answer with a file
-    $content = UserPage::pointDownloads($page->app()->handle($page->method, $page->query, $page->post()));
+    $content = UserPage::pointDownloads($page->handle());
 } catch (Throwable $e) {
     // never a blank page or a PHP error for the user; the detail goes to DirectAdmin's error log
     error_log('sslplugin: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());

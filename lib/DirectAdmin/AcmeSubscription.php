@@ -1,0 +1,349 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SslPlugin\DirectAdmin;
+
+use SslPlugin\Acme\AcmeIssuer;
+use SslPlugin\Order\Renewal;
+use SslPlugin\Order\Snapshot;
+use SslPlugin\Store\StoreData;
+
+/**
+ * The account's own ACME subscription on DirectAdmin (the server address and EAB keys the certificate seller shows).
+ *
+ * Unlike cPanel, the plugin does not run the ACME orders itself here: DirectAdmin answers
+ * /.well-known/acme-challenge for every website from one folder of root's (/var/www/html, for its own Let's
+ * Encrypt), so a user cannot place an http-01 proof. A user who could write there could prove every other user's
+ * domains, so the plugin does not try. Instead it puts the subscription into DirectAdmin's own ACME settings of each
+ * domain (provider + EAB keys, the same as the customer can do on DirectAdmin's SSL page), and DirectAdmin proves,
+ * issues and renews as root, as it does for Let's Encrypt.
+ *
+ *   - DirectAdmin knows a fixed list of ACME servers (PROVIDERS); a subscription of another server cannot be used.
+ *   - One provider per DirectAdmin domain: its subdomains and pointers get their certificates from it too.
+ *   - mail. ftp. pop. smtp. of the domain go on DirectAdmin's skip list while the subscription is used, so a name
+ *     that is not on the subscription does not make the whole certificate fail; taken off again afterwards.
+ *   - A domain a certificate order of the plugin looks after is left alone.
+ *   - What the domain had before (provider, keys, skip list) is kept and put back when the subscription is removed
+ *     or switched off for the domain.
+ *
+ * The core's ACME client (AcmeIssuer) only registers the account with the subscription when it is connected: wrong
+ * keys and the certificate authority's terms show up on the page, as on cPanel. Files in the account's store folder,
+ * 0600: acme.json + acme-state.json (AcmeIssuer), da-acme.json (domains switched off, what each domain had before).
+ */
+final class AcmeSubscription
+{
+    public const STATE = 'da-acme.json';
+    /** ACME server address => DirectAdmin's provider ID (DirectAdmin 1.716, /api/session/acme-data) */
+    public const PROVIDERS = [
+        'https://acme.sectigo.com/v2/DV'                          => 'sectigo',
+        'https://acme.sectigo.com/v2/OV'                          => 'sectigoov',
+        'https://acme.sectigo.com/v2/EV'                          => 'sectigoev',
+        'https://one.digicert.com/mpki/api/v1/acme/v2/directory' => 'digicert',
+        'https://emea.acme.atlas.globalsign.com/directory'        => 'globalsign',
+        'https://dv.acme-v02.api.pki.goog/directory'              => 'googletrust',
+        'https://acme.ssl.com/sslcom-dv-ecc'                      => 'sslcomecc',
+        'https://acme.ssl.com/sslcom-dv-rsa'                      => 'sslcomrsa',
+        'https://acme-api.actalis.com/acme/directory'             => 'actalis',
+        'https://acme.zerossl.com/v2/DV90'                        => 'zerossl',
+    ];
+    /** DirectAdmin renews its ACME certificates this far into their life (acme_cert_lifetime_renew_threshold) */
+    private const RENEW_AT = 0.65;
+    /** the names DirectAdmin adds to a domain's certificate besides www (letsencrypt_list) */
+    private const SERVICE_NAMES = ['mail', 'ftp', 'pop', 'smtp'];
+
+    public function __construct(
+        private readonly Api $api,
+        private readonly Domains $domains,
+        private readonly string $storeFolder,
+        public readonly AcmeIssuer $issuer,
+    ) {
+    }
+
+    public static function provider(string $directory): ?string
+    {
+        return self::PROVIDERS[rtrim(trim($directory), '/')] ?? null;
+    }
+
+    public function connected(): bool
+    {
+        return $this->issuer->connected() && self::provider((string)$this->issuer->settings()?->directory) !== null;
+    }
+
+    /**
+     * The domains and what the subscription does for each, in the shape of the core's ACME page.
+     *
+     * @return array<int,array{website:string,names:string[],on:bool,taken:bool,not_after:int,issued_names:string[],left_out:array<string,string>,problem:string,next_try:int}>
+     */
+    public function rows(StoreData $data): array
+    {
+        $state = $this->state();
+        $taken = self::taken($data);
+        $rows  = [];
+        foreach ($this->domainNames() as $domain) {
+            $on   = !in_array($domain, (array)($state['off'] ?? []), true);
+            $row  = ['website' => $domain, 'names' => [$domain, 'www.' . $domain], 'on' => $on, 'taken' => isset($taken[$domain]), 'not_after' => 0, 'issued_names' => [], 'left_out' => [], 'problem' => '', 'next_try' => 0, 'switch_at' => 0];
+            $since = (int)($state['applied'][$domain] ?? 0);
+            if ($on && !$row['taken'] && $since > 0) {
+                $now  = $this->issued($domain);
+                $last = $this->lastOrder($domain, $since);
+                if ($now !== null) {
+                    $row['not_after']    = $now['not_after'];
+                    $row['issued_names'] = $now['names'];
+                    if ($last !== 'success') {
+                        // DirectAdmin keeps a valid certificate and switches the provider at its renewal (a
+                        // certificate's start date says little: Sectigo dates them back to midnight)
+                        $row['switch_at'] = max(time(), $now['from'] + (int)(($now['not_after'] - $now['from']) * self::RENEW_AT));
+                    }
+                }
+                if ($last === 'failure') {
+                    $row['problem'] = \SslPlugin\I18n\Lang::t('The certificate authority refused the last request. DirectAdmin tries again by itself; its SSL page shows the details.');
+                }
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Puts the subscription into DirectAdmin's ACME settings of every domain it is on for, and takes it out of the
+     * others. A setting that is already right is not sent again (DirectAdmin starts an order on every change).
+     *
+     * @return string[] the domains whose settings changed
+     */
+    public function apply(StoreData $data): array
+    {
+        $settings = $this->issuer->settings();
+        $provider = $settings === null ? null : self::provider($settings->directory);
+        if ($provider === null || !$this->issuer->connected()) {
+            return [];
+        }
+        $state   = $this->state();
+        $taken   = self::taken($data);
+        $changed = [];
+        foreach ($this->domainNames() as $domain) {
+            if (in_array($domain, (array)($state['off'] ?? []), true) || isset($taken[$domain])) {
+                if ($this->release($domain, $state)) {
+                    $changed[] = $domain;
+                }
+                continue;
+            }
+            $config = $this->config($domain);
+            if (!isset($state['before'][$domain])) {
+                $state['before'][$domain] = [
+                    'provider' => (string)($config['provider'] ?? ''),
+                    'kid'      => (string)($config['externalAccountKeyID'] ?? ''),
+                    'hmac'     => (string)($config['externalAccountHMAC'] ?? ''),
+                    'skip'     => array_values(array_map('strval', (array)($config['skipDNSNames'] ?? []))),
+                ];
+            }
+            $skip   = array_map('strval', (array)($config['skipDNSNames'] ?? []));
+            $wanted = array_values(array_unique(array_merge($skip, array_map(static fn (string $s): string => $s . '.' . $domain, self::SERVICE_NAMES))));
+            $right  = !empty($config['enabled']) && ($config['provider'] ?? '') === $provider
+                && ($config['externalAccountKeyID'] ?? '') === $settings->kid && ($config['externalAccountHMAC'] ?? '') === $settings->hmacKey()
+                && array_diff($wanted, $skip) === [];
+            if ($right) {
+                // already set this way before (by the customer on DirectAdmin's page): its certificate counts
+                $state['applied'][$domain] ??= 1;
+                continue;
+            }
+            $config['enabled']              = true;
+            $config['provider']             = $provider;
+            $config['externalAccountKeyID'] = $settings->kid;
+            $config['externalAccountHMAC']  = $settings->hmacKey();
+            $config['skipDNSNames']         = $wanted;
+            $this->save($domain, $config);
+            $state['applied'][$domain] = time();
+            $changed[]                 = $domain;
+        }
+        $this->saveState($state);
+
+        return $changed;
+    }
+
+    /** Switches the subscription on or off for one domain (applied at once when $data is given). */
+    public function setOn(string $domain, bool $on, StoreData $data): void
+    {
+        $state = $this->state();
+        $off   = array_values(array_diff((array)($state['off'] ?? []), [$domain]));
+        if (!$on) {
+            $off[] = $domain;
+        }
+        $state['off'] = $off;
+        $this->saveState($state);
+        $this->apply($data);
+    }
+
+    /** Takes the subscription out of every domain (their earlier settings come back) and forgets it. */
+    public function disconnect(): void
+    {
+        $state = $this->state();
+        foreach (array_keys((array)($state['before'] ?? [])) as $domain) {
+            try {
+                $this->release((string)$domain, $state);
+            } catch (ApiException $e) {
+                // the domain is gone or DirectAdmin did not answer: nothing more to do for it
+            }
+        }
+        @unlink($this->storeFolder . '/' . self::STATE);
+        $this->issuer->disconnect();
+    }
+
+    /**
+     * Puts back what the domain had before the subscription, if the subscription is what it has now.
+     *
+     * @param array<string,mixed> $state changed in place
+     */
+    private function release(string $domain, array &$state): bool
+    {
+        $before = $state['before'][$domain] ?? null;
+        if (!is_array($before)) {
+            return false;
+        }
+        $settings = $this->issuer->settings();
+        $config   = $this->config($domain);
+        unset($state['before'][$domain], $state['applied'][$domain]);
+        $this->saveState($state);
+        if ($settings !== null && ($config['externalAccountKeyID'] ?? '') !== $settings->kid) {
+            return false; // someone set other keys since: theirs now
+        }
+        $added = array_map(static fn (string $s): string => $s . '.' . $domain, self::SERVICE_NAMES);
+        $skip  = array_values(array_filter(
+            array_map('strval', (array)($config['skipDNSNames'] ?? [])),
+            static fn (string $n): bool => !in_array($n, $added, true) || in_array($n, (array)$before['skip'], true)
+        ));
+        $config['provider']             = $before['provider'] !== '' ? $before['provider'] : 'letsencrypt';
+        $config['externalAccountKeyID'] = (string)$before['kid'];
+        $config['externalAccountHMAC']  = (string)$before['hmac'];
+        $config['skipDNSNames']         = $skip;
+        $this->save($domain, $config);
+
+        return true;
+    }
+
+    /** @return string[] DirectAdmin domains of the account (the level ACME settings live on) */
+    private function domainNames(): array
+    {
+        return array_values(array_column(array_filter($this->domains->all(), static fn (array $d): bool => in_array($d['type'], [Domains::MAIN, Domains::ADDON], true)), 'name'));
+    }
+
+    /** @return array<string,true> domains a live certificate order of the plugin is installed on */
+    private static function taken(StoreData $data): array
+    {
+        $taken = [];
+        foreach ($data->all() as $record) {
+            if (Renewal::retired($record) || $record->stage === Snapshot::STAGE_ENDED) {
+                continue;
+            }
+            foreach ((array)($record->installed['sites'] ?? []) as $site) {
+                $taken[strtolower((string)$site)] = true;
+            }
+        }
+
+        return $taken;
+    }
+
+    /**
+     * The certificate of the domain's own slot now
+     *
+     * @return array{from:int,not_after:int,names:string[]}|null
+     */
+    private function issued(string $domain): ?array
+    {
+        $answer = $this->api->json('GET', '/api/domain-tls/domains/' . rawurlencode($domain) . '/certs/' . rawurlencode($domain) . '/files');
+        $pem    = is_array($answer['data']) ? trim((string)($answer['data']['cert'] ?? '')) : '';
+        $parsed = $answer['status'] === 200 && $pem !== '' ? openssl_x509_parse($pem) : false;
+        if (!is_array($parsed) || !empty($answer['data']['certData']['selfSigned'])) {
+            return null;
+        }
+        $names = [];
+        foreach (explode(',', (string)($parsed['extensions']['subjectAltName'] ?? '')) as $entry) {
+            $entry = trim($entry);
+            if (str_starts_with($entry, 'DNS:')) {
+                $names[] = substr($entry, 4);
+            }
+        }
+
+        return ['from' => (int)($parsed['validFrom_time_t'] ?? 0), 'not_after' => (int)($parsed['validTo_time_t'] ?? 0), 'names' => $names];
+    }
+
+    /**
+     * How DirectAdmin's newest ACME order for the domain since the subscription was set ended: 'success', 'failure',
+     * '' (none yet, or still running). Newest first in DirectAdmin's list.
+     */
+    private function lastOrder(string $domain, int $since): string
+    {
+        try {
+            $answer = $this->api->json('GET', '/api/domain-tls/domains/' . rawurlencode($domain) . '/acme-logs');
+        } catch (ApiException $e) {
+            return '';
+        }
+        foreach (is_array($answer['data']) ? $answer['data'] : [] as $log) {
+            if (!is_array($log)) {
+                continue;
+            }
+            if ((int)strtotime((string)($log['createTime'] ?? '')) < $since - 60) {
+                return '';
+            }
+
+            return in_array($log['status'] ?? '', ['success', 'failure'], true) ? (string)$log['status'] : '';
+        }
+
+        return '';
+    }
+
+    /** @return array<string,mixed> */
+    private function config(string $domain): array
+    {
+        $answer = $this->api->json('GET', '/api/domain-tls/domains/' . rawurlencode($domain) . '/acme-config');
+        if ($answer['status'] !== 200 || !is_array($answer['data'])) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of {domain} could not be read.', ['domain' => $domain]));
+        }
+
+        return $answer['data'];
+    }
+
+    /** @param array<string,mixed> $config */
+    private function save(string $domain, array $config): void
+    {
+        foreach ($config as $field => $value) {
+            if ($value === [] && $field !== 'skipDNSNames') {
+                $config[$field] = new \stdClass(); // dnsEnvironment is an object; [] would be refused (HTTP 400)
+            }
+        }
+        $answer = $this->api->json('PUT', '/api/domain-tls/domains/' . rawurlencode($domain) . '/acme-config', $config);
+        if ($answer['status'] >= 300) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The ACME settings of {domain} could not be changed.', ['domain' => $domain]));
+        }
+        // a changed setting alone starts nothing: DirectAdmin's own SSL page asks for the certificates right after
+        // saving, and so does the plugin (DirectAdmin runs the orders in the background)
+        try {
+            $this->api->json('POST', '/api/domain-tls/domains/' . rawurlencode($domain) . '/provision-certs');
+        } catch (ApiException $e) {
+            // DirectAdmin's own renewal run requests them later
+        }
+    }
+
+    /** @return array<string,mixed> */
+    private function state(): array
+    {
+        $file  = $this->storeFolder . '/' . self::STATE;
+        $state = is_file($file) && !is_link($file) ? json_decode((string)@file_get_contents($file), true) : null;
+
+        return is_array($state) ? $state : [];
+    }
+
+    /** @param array<string,mixed> $state */
+    private function saveState(array $state): void
+    {
+        $file = $this->storeFolder . '/' . self::STATE;
+        $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($temp, (string)json_encode($state, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false) {
+            @chmod($temp, 0600);
+            if (!@rename($temp, $file)) {
+                @unlink($temp);
+            }
+        }
+    }
+}

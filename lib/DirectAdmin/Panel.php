@@ -57,6 +57,23 @@ final class Panel implements \SslPlugin\Panel\Panel
         return new ProofFiles($this->home);
     }
 
+    /**
+     * The account's own ACME subscription (the server address and EAB keys its certificate seller shows for it).
+     * DirectAdmin proves and issues it itself (see AcmeSubscription); the core's ACME client only registers the
+     * account with the subscription, so wrong keys and the certificate authority's terms show up on the page.
+     */
+    public function acme(): AcmeSubscription
+    {
+        return $this->acme ??= new AcmeSubscription(
+            $this->api,
+            $this->domains(),
+            $this->storeFolder,
+            new \SslPlugin\Acme\AcmeIssuer($this->storeFolder, new \SslPlugin\Gateway\CurlTransport(), $this->domains(), $this->sites(), $this->proofFiles()),
+        );
+    }
+
+    private ?AcmeSubscription $acme = null;
+
     public function proofZones(): ProofZones
     {
         return new ProofZones($this->api, $this->domains());

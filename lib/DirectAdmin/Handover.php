@@ -20,12 +20,18 @@ use SslPlugin\Store\StoreData;
  * Left alone:
  *   - a slot a live certificate of this user is installed on;
  *   - a slot whose website is gone (the core puts its certificate back when the website returns);
- *   - a slot where someone has put another certificate since: that one is theirs, with their skip setting.
+ *   - a slot where someone has put another certificate since: that one is theirs, with their skip setting;
+ *   - a slot that serves the certificate of the account's own ACME subscription, while the subscription looks after
+ *     that website (switched off for it, or taken away: handed back like the others).
  */
 final class Handover
 {
-    public function __construct(private readonly Domains $domains, private readonly Sites $sites, private readonly SkipLedger $ledger)
-    {
+    public function __construct(
+        private readonly Domains $domains,
+        private readonly Sites $sites,
+        private readonly SkipLedger $ledger,
+        private readonly ?\SslPlugin\Acme\AcmeIssuer $acme = null,
+    ) {
     }
 
     /** @return string[] the slots handed back in this run */
@@ -51,6 +57,15 @@ final class Handover
 
         if ($this->ledger->all() === []) {
             return []; // nothing of the plugin's on any skip list: no call to DirectAdmin
+        }
+        if ($this->acme !== null && $this->acme->connected()) {
+            $state = $this->acme->state();
+            $off   = array_map('strval', (array)($state['off'] ?? []));
+            foreach ((array)($state['sites'] ?? []) as $website => $site) {
+                if (is_array($site) && ($site['fingerprint'] ?? '') !== '' && !in_array((string)$website, $off, true)) {
+                    $live[strtolower((string)$website)] = true;
+                }
+            }
         }
         $names  = $this->domains->names();
         $handed = [];
