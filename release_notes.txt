@@ -1,3 +1,13 @@
+0.16.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- The plugin's ID is now sslautomation, as on cPanel and Plesk (Q-04): the package is sslautomation.tar.gz, the
+  pages are under /CMD_PLUGINS/sslautomation/, the signed releases are for the product sslautomation-directadmin.
+- Installing it on a server with the earlier sslplugin entry takes that over: settings, TheSSLStore API credentials,
+  logo and run history move, the old entry, its background job and sudo rule are removed. Customers' certificates
+  and keys stay as they are. The old entry does not update itself to the new one (it refuses the new product);
+  upload the new package once.
+
 0.15.2 (2026-12-19)
 Development version: not for production servers, not public.
 
