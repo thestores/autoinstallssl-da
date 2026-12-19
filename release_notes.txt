@@ -1,3 +1,14 @@
+0.14.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- Orders of the earlier plugin AutoInstall SSL 2.0 for DirectAdmin can be moved here (DA-21). 2.0 keeps only the
+  private keys of orders it has not installed yet (~/.keys/<order number>.key); the new administrator page
+  "Orders of AutoInstall SSL 2.0" lists them per user, reads each token from its order with the reseller API
+  credentials and puts it on the customer's list. The plugin then finishes the order and installs the certificate
+  with the key 2.0 left, without a reissue and without asking the customer. The overview says when such orders
+  are found.
+- Certificates 2.0 already installed: the customer adds the token as before; the installed key is taken over.
+
 0.13.0 (2026-12-19)
 Development version: not for production servers, not public.
 
