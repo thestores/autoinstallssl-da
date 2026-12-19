@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Root side of a Gateway call for a TSS token (DA-26). Run only through sudo by a user's page or job (SudoBroker;
- * the rule in /etc/sudoers.d/sslplugin allows exactly "php -n .../bin/relay.php" without arguments):
+ * the rule in /etc/sudoers.d/sslautomation allows exactly "php -n .../bin/relay.php" without arguments):
  *
  *   request JSON on standard input, answer JSON on standard output
  *

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The server's scheduler, started as root by /etc/cron.d/sslplugin every ten minutes:
+ * The server's scheduler, started as root by /etc/cron.d/sslautomation every ten minutes:
  *   runs bin/job.php as each DirectAdmin user that has certificates of this plugin, and keeps what the jobs
  *   report in data/index.json for the administrator's page.
  *

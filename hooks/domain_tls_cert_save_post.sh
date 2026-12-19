@@ -8,5 +8,5 @@ case "$U" in ''|*[!a-z0-9]*) exit 0 ;; esac
 [ -d /home/"$U"/.sslplugin ] || exit 0
 SLOT=$(printf '%s' "$cert_id" | tr 'A-Z' 'a-z')
 case "$SLOT" in ''|*[!a-z0-9.-]*) SLOT="" ;; esac
-setsid /usr/local/bin/php -n /usr/local/directadmin/plugins/sslplugin/bin/scheduler.php --only="$U" ${SLOT:+--look="$SLOT"} --delay=60 </dev/null >/dev/null 2>&1 &
+setsid /usr/local/bin/php -n /usr/local/directadmin/plugins/sslautomation/bin/scheduler.php --only="$U" ${SLOT:+--look="$SLOT"} --delay=60 </dev/null >/dev/null 2>&1 &
 exit 0

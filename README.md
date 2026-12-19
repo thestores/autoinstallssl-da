@@ -1,4 +1,4 @@
-# Unified DirectAdmin plugin (working name: sslplugin)
+# Unified DirectAdmin plugin (working name: sslautomation)
 
 One DirectAdmin plugin for TheSSLStore and GoGetSSL certificate tokens, talking only to the GGS Gateway.
 Plan and tracker: see the "Unified DirectAdmin plugin" plan document and tracker sheet.
@@ -12,11 +12,11 @@ Guides: [administrator](docs/admin-guide.md), [user](docs/user-guide.md); change
   each reseller (its own account + the accounts it created, owned by that reseller, 0600). Read only.
   `user/index.raw` sends certificate files (the Download card posts there): DirectAdmin puts no frame around a
   `.raw` file and takes the HTTP headers from its output. Both user files share `lib/DirectAdmin/UserPage.php`.
-  Evolution shows plugin pages in a same-origin iframe of `/CMD_PLUGINS/sslplugin/...`, so relative links work.
+  Evolution shows plugin pages in a same-origin iframe of `/CMD_PLUGINS/sslautomation/...`, so relative links work.
   Pages read their request from the environment (`QUERY_STRING`, `POST`) and **never read standard input**
   (DirectAdmin keeps it open: a read waits forever).
 - `lib/DirectAdmin/` - the DirectAdmin adapter (domains, installed certificates, keys, DNS proof, admin pages).
-- `bin/scheduler.php` (root, `/etc/cron.d/sslplugin`, every ten minutes) runs `bin/job.php` as each user that
+- `bin/scheduler.php` (root, `/etc/cron.d/sslautomation`, every ten minutes) runs `bin/job.php` as each user that
   has `~/.sslplugin`, with a login key from `directadmin api-url`; it keeps `data/index.json` for the admin page.
   It also hands the job the e-mail address of the user's creator (reseller or admin, `creator=` in user.conf):
   alert mails are sent from that address (user@hostname is often no mailbox; the hostname may be short).
@@ -95,7 +95,7 @@ certificate DirectAdmin replaced while the order is live is put back within minu
 
 ## Release
 
-    node tools/package.js     # -> dist/<version>/sslplugin.tar.gz
+    node tools/package.js     # -> dist/<version>/sslautomation.tar.gz
 
-DirectAdmin names the plugin's folder after the uploaded file, so the package is always `sslplugin.tar.gz`
+DirectAdmin names the plugin's folder after the uploaded file, so the package is always `sslautomation.tar.gz`
 (the version is in the folder of the download address). `scripts/install.sh` refuses any other name.

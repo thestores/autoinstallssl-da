@@ -19,20 +19,25 @@ customer, installs the certificate, replaces it when it is reissued or renewed, 
 
 ## Install
 
-1. Download the package: `https://ggssl.com/cdn/releases/directadmin-unified/<version>/sslplugin.tar.gz`.
+1. Download the package: `https://ggssl.com/cdn/releases/directadmin-unified/<version>/sslautomation.tar.gz`.
 2. In DirectAdmin at administrator level open **Plugin Manager → Add plugin** and upload the file.
-   The file **must be named `sslplugin.tar.gz`**: DirectAdmin names the plugin's folder after the file, and the
+   The file **must be named `sslautomation.tar.gz`**: DirectAdmin names the plugin's folder after the file, and the
    plugin refuses to install under any other name.
 3. Make sure the plugin is **active**.
 
-The install adds a background job (`/etc/cron.d/sslplugin`) that runs every ten minutes. It moves orders on,
+Up to 0.15.x the plugin was installed as `sslplugin`. Installing `sslautomation.tar.gz` on such a server takes it
+over by itself: settings, TheSSLStore API credentials, logo and run history move to the new entry, the old entry, its
+background job and sudo rule are removed, and the customers keep their certificates and keys (`~/.sslplugin` stays
+as it is). The old entry cannot update itself to the new one; upload the new package once.
+
+The install adds a background job (`/etc/cron.d/sslautomation`) that runs every ten minutes. It moves orders on,
 installs issued certificates, renews and replaces them, and sends alerts. Customers don't need to keep the page
 open.
 
 ### Update
 
 The plugin updates itself from version 0.11.0 on. It looks for a new version once a day (a line in
-`/etc/cron.d/sslplugin`, at a time of its own on each server). A new version is shown on the administrator page and
+`/etc/cron.d/sslautomation`, at a time of its own on each server). A new version is shown on the administrator page and
 on its *Updates* page with what is new; *Install* there starts the update in the background (it takes a few
 seconds, the customer pages keep working). With *Install new versions automatically* (Settings) the daily look
 installs it by itself.
@@ -45,7 +50,7 @@ Before anything changes, the plugin checks:
 - the size and checksum of the downloaded package, and every file in it against the signed list (a file too many,
   a missing or changed one, or a link stops the update).
 
-The installed version is then kept as a copy (`/var/lib/sslplugin-update/`, root only), the new files are put in
+The installed version is then kept as a copy (`/var/lib/sslautomation-update/`, root only), the new files are put in
 place, the plugin's own update script runs and the new version must start and report its version. If it does not,
 the kept copy is put back by itself and that version is not installed automatically again. *Go back to version X*
 on the Updates page does the same by hand, one step back only. Settings, the overview and the customers'
@@ -53,9 +58,9 @@ certificates and keys are not touched by an update or by going back.
 
 The check reaches `https://ggssl.com/cdn/releases/directadmin-unified/` and sends nothing about the server. It
 works with DirectAdmin's own PHP (sodium checks the signature). The same can be done on the command line as root:
-`/usr/local/bin/php -n /usr/local/directadmin/plugins/sslplugin/bin/update.php status | check | install | rollback`.
+`/usr/local/bin/php -n /usr/local/directadmin/plugins/sslautomation/bin/update.php status | check | install | rollback`.
 
-Uploading a new `sslplugin.tar.gz` in the Plugin Manager still works too (and is the way from a version before
+Uploading a new `sslautomation.tar.gz` in the Plugin Manager still works too (and is the way from a version before
 0.11.0). Your settings, the overview and every customer's certificates and keys are kept. DirectAdmin's own
 "update URL" stays empty on purpose: it would install a package without any check.
 
@@ -109,7 +114,7 @@ mode, one for the test environment. *Save and try the credentials* tries each pa
   user. Leave the key field empty to keep the saved key.
 - A user's page and background run never call the certificate service with your credentials themselves. They hand
   each call to the plugin's root relay (`bin/relay.php`) through `sudo`: the install adds
-  `/etc/sudoers.d/sslplugin`, which lets every user run exactly `/usr/local/bin/php -n .../bin/relay.php` as root
+  `/etc/sudoers.d/sslautomation`, which lets every user run exactly `/usr/local/bin/php -n .../bin/relay.php` as root
   and nothing else (checked with `visudo` before it is put in place, removed with the plugin). sudo tells the relay
   which user asked. The relay first checks that the customer's token belongs to the order, allows only the plugin's
   own calls on that one order, takes your cost out of every answer, and blocks a user for the rest of the hour after
@@ -217,8 +222,8 @@ the administrator who created the account), with your name from the settings and
 
 | What you see | What to do |
 |---|---|
-| "The scheduled task is missing" | Install the same version again; it puts `/etc/cron.d/sslplugin` back. |
-| "The background job has not finished a run for over an hour" | Check the **Log** page and `/etc/cron.d/sslplugin`. |
+| "The scheduled task is missing" | Install the same version again; it puts `/etc/cron.d/sslautomation` back. |
+| "The background job has not finished a run for over an hour" | Check the **Log** page and `/etc/cron.d/sslautomation`. |
 | An order waits on "A test file … could not be seen from outside" | The domain points to another server, or something in front of the website (redirect, firewall, proxy) hides the file. For a domain added a moment ago, wait a few minutes: DirectAdmin reloads the web server for it about a minute later (nginx and OpenLiteSpeed take longer). |
-| "Please upload the package as sslplugin.tar.gz" | Remove the entry and upload the file again under exactly that name. |
+| "Please upload the package as sslautomation.tar.gz" | Remove the entry and upload the file again under exactly that name. |
 | A certificate needs attention | Open the customer's certificate (log in as the customer); the page says what is wrong and what to do. |

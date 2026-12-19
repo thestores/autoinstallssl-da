@@ -231,7 +231,7 @@ final class OldPlugin
     /** @return array{status:int,body:string} */
     private static function get(string $url, string $header): array
     {
-        $answer = (new CurlTransport())->send('GET', $url, ['Accept: application/json', 'Authorization: ' . $header, 'User-Agent: sslplugin-directadmin/' . Plugin::version()], null, 30);
+        $answer = (new CurlTransport())->send('GET', $url, ['Accept: application/json', 'Authorization: ' . $header, 'User-Agent: sslautomation-directadmin/' . Plugin::version()], null, 30);
 
         return ['status' => $answer->status, 'body' => $answer->body];
     }

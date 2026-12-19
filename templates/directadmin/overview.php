@@ -72,9 +72,9 @@ $ago = static function (int $time): string {
 <?php endif; ?>
 <?php if ($reseller ?? false): ?>
 <?php elseif (!$scheduled): ?>
-<?= $this->part('notice', ['tone' => 'danger', 'title' => 'The scheduled task is missing', 'text' => 'Without it certificates only move on when a customer opens the page. Install the plugin again (same version) to put the task back (/etc/cron.d/sslplugin).']) ?>
+<?= $this->part('notice', ['tone' => 'danger', 'title' => 'The scheduled task is missing', 'text' => 'Without it certificates only move on when a customer opens the page. Install the plugin again (same version) to put the task back (/etc/cron.d/sslautomation).']) ?>
 <?php elseif ($writtenAt > 0 && time() - $writtenAt > 3600): ?>
-<?= $this->part('notice', ['tone' => 'warning', 'title' => 'The background job has not finished a run for over an hour', 'text' => 'Last run: ' . gmdate('j M Y, H:i', $writtenAt) . ' UTC. Check /etc/cron.d/sslplugin and the Log page.']) ?>
+<?= $this->part('notice', ['tone' => 'warning', 'title' => 'The background job has not finished a run for over an hour', 'text' => 'Last run: ' . gmdate('j M Y, H:i', $writtenAt) . ' UTC. Check /etc/cron.d/sslautomation and the Log page.']) ?>
 <?php endif; ?>
 
 <?php if (!($reseller ?? false) && isset($hostname) && $hostname['name'] !== ''): ?>

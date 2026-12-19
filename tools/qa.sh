@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 [ -f tools/qa.env ] && . tools/qa.env
 HOST="${QA_HOST:?set QA_HOST or create tools/qa.env}"
 KEY="${QA_KEY:?set QA_KEY or create tools/qa.env}"
-DIR="dadev/sslplugin"
+DIR="dadev/sslautomation"
 PHP=/usr/local/bin/php
 WHAT="${1:-all}"
 S() { ssh -i "$KEY" -o BatchMode=yes -o LogLevel=ERROR "$HOST" "$@"; }
@@ -30,14 +30,14 @@ if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then
   S "cd $DIR && fail=0; for f in \$(find . -name '*.php' -o -name '*.html' -path './user/*' -o -name '*.raw' -path './user/*' -o -name '*.html' -path './reseller/*' -o -name '*.html' -path './admin/*'); do $PHP -n -l \"\$f\" >/dev/null 2>/tmp/lint.err || { cat /tmp/lint.err; fail=1; }; done; for f in hooks/*.sh scripts/*.sh; do bash -n \"\$f\" || fail=1; done; [ \$fail = 0 ] && echo \"lint OK\"; exit \$fail"
 fi
 if [ "$WHAT" = install ] || [ "$WHAT" = all ]; then
-  S "cd $DIR && mkdir -p ../qa && chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html hooks/*.sh scripts/*.sh && tar --owner=0 --group=0 -czf ../qa/sslplugin.tar.gz . && cd .. && \
-     if sudo test -d /usr/local/directadmin/plugins/sslplugin; then \
+  S "cd $DIR && mkdir -p ../qa && chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html hooks/*.sh scripts/*.sh && tar --owner=0 --group=0 -czf ../qa/sslautomation.tar.gz . && cd .. && \
+     if sudo test -d /usr/local/directadmin/plugins/sslautomation; then \
        echo 'installed already: unpacked over it and update.sh run, as a DirectAdmin update does (the package says installed=no: put back)'; \
-       sudo tar -xzf qa/sslplugin.tar.gz -C /usr/local/directadmin/plugins/sslplugin && sudo /bin/sh /usr/local/directadmin/plugins/sslplugin/scripts/update.sh && \
-       sudo sed -i 's/^installed=no\$/installed=yes/' /usr/local/directadmin/plugins/sslplugin/plugin.conf; \
+       sudo tar -xzf qa/sslautomation.tar.gz -C /usr/local/directadmin/plugins/sslautomation && sudo /bin/sh /usr/local/directadmin/plugins/sslautomation/scripts/update.sh && \
+       sudo sed -i 's/^installed=no\$/installed=yes/' /usr/local/directadmin/plugins/sslautomation/plugin.conf; \
      else \
        URL=\$(sudo /usr/local/directadmin/directadmin api-url --user=admin | tail -n 1) && \
-       curl -sk -u \"\$(echo \"\$URL\" | sed -E 's#^https?://([^@]*)@.*#\1#')\" -F file=@qa/sslplugin.tar.gz https://127.0.0.1:2222/api/plugin-manager/plugins/install-file; echo; \
+       curl -sk -u \"\$(echo \"\$URL\" | sed -E 's#^https?://([^@]*)@.*#\1#')\" -F file=@qa/sslautomation.tar.gz https://127.0.0.1:2222/api/plugin-manager/plugins/install-file; echo; \
      fi; \
-     sudo grep -E '^(version|installed|active)=' /usr/local/directadmin/plugins/sslplugin/plugin.conf"
+     sudo grep -E '^(version|installed|active)=' /usr/local/directadmin/plugins/sslautomation/plugin.conf"
 fi

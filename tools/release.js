@@ -3,7 +3,7 @@
 //
 //   node tools/release.js X.Y.Z [--key primary | --key-file <pem>]
 //
-// Signs the package the release made (dist/X.Y.Z/sslplugin.tar.gz, built by tools/package.js from a clean
+// Signs the package the release made (dist/X.Y.Z/sslautomation.tar.gz, built by tools/package.js from a clean
 // checkout); plugin.conf inside it must say version=X.Y.Z and release_notes.txt must start with the X.Y.Z entry
 // (it becomes the notes). Output in dist/X.Y.Z/:
 //   release.json      format, product, version, released, notes, min_php, asset, size, sha256,
@@ -20,8 +20,8 @@ const path = require('path');
 const zlib = require('zlib');
 const { readPrivate } = require('./sign.js');
 
-const PRODUCT = 'sslplugin-directadmin';
-const ASSET = 'sslplugin.tar.gz'; // DirectAdmin names the plugin folder after the file, so it is always this
+const PRODUCT = 'sslautomation-directadmin';
+const ASSET = 'sslautomation.tar.gz'; // DirectAdmin names the plugin folder after the file, so it is always this
 const NEEDED = ['plugin.conf', 'scripts/install.sh', 'scripts/update.sh', 'core/src/Autoload.php', 'bin/update.php'];
 const root = path.resolve(__dirname, '..');
 const fail = (text) => { console.error('ERROR: ' + text); process.exit(1); };

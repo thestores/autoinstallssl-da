@@ -6,7 +6,7 @@
 set -uo pipefail
 U="$1"; ID="$2"; DO="${3:-}"
 J="$(mktemp)"; O="$(mktemp)"; trap 'rm -f "$J" "$O"' EXIT
-B=https://127.0.0.1:2222; P="$B/CMD_PLUGINS/sslplugin/index.html"
+B=https://127.0.0.1:2222; P="$B/CMD_PLUGINS/sslautomation/index.html"
 txt() { sed -e 's/<style[^>]*>.*<\/style>//g' -e 's/<[^>]*>/ /g' "$O" | tr -s ' \n' ' ' | grep -o '&larr; .\{0,'"${1:-500}"'\}' | head -1; }
 notice() { grep -o 'sp-notice__title">[^<]*' "$O" | cut -d'>' -f2 | tr '\n' '|'; echo; }
 field() { tr -d '\n' < "$O" | grep -o "name=\"sp_form\" value=\"[0-9a-f]\{64\}\">[^<]*<input type=\"hidden\" name=\"do\" value=\"$1\"" | grep -o '[0-9a-f]\{64\}' | head -1; }

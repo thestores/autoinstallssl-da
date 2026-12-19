@@ -46,7 +46,7 @@ try {
         'pages'     => '/CMD_PLUGINS/' . Plugin::ID . '/index.html',
     ]);
 } catch (Throwable $e) {
-    error_log('sslplugin reseller: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('sslautomation reseller: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $content = $view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The page could not be shown.', 'code' => 'RESELLER']);
 }
 ?>
