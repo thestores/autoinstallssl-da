@@ -1,3 +1,11 @@
+0.15.2 (2026-12-19)
+Development version: not for production servers, not public.
+
+- A certificate that a newer order replaced no longer says "Installed on" on its page (core 97444d1).
+- Wildcard certificates and the mail. name checked live with DNS proof placed in DirectAdmin's own DNS zone
+  (no code change).
+- Tests: all 315 shared-core tests pass with DirectAdmin's PHP.
+
 0.15.1 (2026-12-19)
 Development version: not for production servers, not public.
 
