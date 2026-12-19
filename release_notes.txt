@@ -1,3 +1,15 @@
+0.12.0 (2026-12-19)
+Development version: not for production servers, not public.
+
+- Languages (DA-24): the customer pages and alert e-mails follow the user's DirectAdmin language; English and
+  French. The plugin's own DirectAdmin texts are translated too.
+- Shared core 0.41.0: certificate page updates itself while it waits, OV / EV orders ask for the organisation,
+  wildcard extra names offered on the order and Replace pages, the proof is checked no sooner than five minutes
+  after it was placed, an order period from the order itself, and many smaller fixes.
+- Release package built with Node (same files as before).
+- Known gap: TheSSLStore no longer accepts an order token on its own (since 2026-12-15); TheSSLStore tokens need the
+  hosting provider's API credentials, which the DirectAdmin plugin does not support yet. GoGetSSL tokens work.
+
 0.11.0 (2026-12-10)
 Development version: not for production servers, not public.
 
