@@ -12,6 +12,8 @@
  * @var bool $scheduled  the cron entry exists
  * @var bool $sandbox
  * @var string $version
+ * @var string $daVersion  DirectAdmin's version here
+ * @var bool $daTooOld  older than Plugin::MIN_DIRECTADMIN
  * @var int $earlier  orders of the earlier plugin AutoInstall SSL 2.0 that are not moved yet
  * @var bool $tssReady  TheSSLStore API credentials are saved for the current mode (live or test)
  * @var string $newVersion  a newer signed version waits on the Updates page, '' when not
@@ -55,6 +57,9 @@ $ago = static function (int $time): string {
 <?php endif; ?>
 <?php if (($newVersion ?? '') !== '' && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'info', 'title' => 'Version ' . $newVersion . ' is available', 'text' => 'See what is new and install it on the Updates page.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=update') . '">Updates</a>']) ?>
+<?php endif; ?>
+<?php if (($daTooOld ?? false) && !($reseller ?? false)): ?>
+<?= $this->part('notice', ['tone' => 'danger', 'title' => 'DirectAdmin ' . $daVersion . ' is too old for this plugin', 'text' => 'The plugin needs DirectAdmin ' . \SslPlugin\DirectAdmin\Plugin::MIN_DIRECTADMIN . ' or later (ACME settings with EAB keys per domain, and the hook that tells the plugin about certificate changes). Please update DirectAdmin.']) ?>
 <?php endif; ?>
 <?php if (($earlier ?? 0) > 0 && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'info', 'title' => 'Orders of AutoInstall SSL 2.0 found', 'text' => $earlier . ' order(s) the earlier plugin sent but did not install yet can be moved here, so they are finished without the customer.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=move') . '">Move them</a>']) ?>

@@ -70,6 +70,17 @@ final class Plugin
         return is_string($conf) && preg_match('/^version=([0-9A-Za-z.+-]+)$/m', $conf, $m) ? $m[1] : 'unknown';
     }
 
+    /** The lowest DirectAdmin version the plugin works with: EAB per domain (1.711), domain_tls_cert_save_post (1.712) */
+    public const MIN_DIRECTADMIN = '1.712';
+
+    /** DirectAdmin's version on this server ('' when it cannot be read) */
+    public static function directAdminVersion(): string
+    {
+        $out = (string)@shell_exec(escapeshellarg(self::DA) . ' version 2>/dev/null');
+
+        return preg_match('/^DirectAdmin ([0-9]+\.[0-9]+)/', $out, $m) === 1 ? $m[1] : '';
+    }
+
     /**
      * The request of a plugin page: DirectAdmin passes it in the environment (QUERY_STRING, POST,
      * REQUEST_METHOD). Standard input is never read: DirectAdmin keeps it open and a read would wait forever.

@@ -65,5 +65,10 @@ else
   echo "WARNING: sudo is not installed; tokens of TheSSLStore will not work until it is (then install the plugin again)."
 fi
 
+# DirectAdmin 1.712 or later: ACME settings per domain with EAB (1.711) and the domain_tls_cert_save_post hook (1.712)
+DAV=$(/usr/local/directadmin/directadmin version 2>/dev/null | awk '{print $2; exit}')
+if [ -n "$DAV" ] && [ "$(printf '%s\n%s\n' "$DAV" 1.712 | sort -t. -k1,1n -k2,2n | head -n1)" != 1.712 ]; then
+  echo "WARNING: DirectAdmin $DAV is older than 1.712, which this plugin needs. Please update DirectAdmin."
+fi
 echo "Plugin Installed!"
 exit 0

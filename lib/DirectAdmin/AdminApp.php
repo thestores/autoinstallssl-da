@@ -89,6 +89,8 @@ final class AdminApp
             'sandbox'   => ($sandbox = Settings::current(Plugin::CONFIG)['environment'] === 'sandbox'),
             'tssReady'  => Credentials::load($this->credentialsFile)->pair($sandbox ? Environment::SANDBOX : Environment::PRODUCTION) !== null,
             'version'   => Plugin::version(),
+            'daVersion' => ($daVersion = Plugin::directAdminVersion()),
+            'daTooOld'  => $daVersion !== '' && version_compare($daVersion, Plugin::MIN_DIRECTADMIN, '<'),
             'earlier'   => OldPlugin::waitingCount(OldPlugin::found(), OldPlugin::results()),
             'newVersion' => ($update = self::updater()->state())['available'] ? (string)$update['latest'] : '',
             'pages'     => '/CMD_PLUGINS/' . Plugin::ID . '/index.html',

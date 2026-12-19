@@ -9,7 +9,7 @@ customer, installs the certificate, replaces it when it is reissued or renewed, 
 
 ## Requirements
 
-- DirectAdmin 1.716 or later with the Evolution skin (tested on 1.716).
+- DirectAdmin 1.712 or later with the Evolution skin (tested on 1.716 and 1.717). 1.711 brought ACME settings with EAB keys per domain and 1.712 the hook that reports certificate changes; the install warns and the overview says so on an older version.
 - Any web server CustomBuild sets up: Apache, nginx + Apache, nginx or OpenLiteSpeed (all four tested on 1.716;
   LiteSpeed Enterprise not tested yet).
 - DirectAdmin's own PHP at `/usr/local/bin/php` (CustomBuild); the plugin uses no PHP extensions beyond the defaults.
