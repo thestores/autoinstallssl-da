@@ -1,3 +1,11 @@
+0.14.1 (2026-12-19)
+Development version: not for production servers, not public.
+
+- Fix: an extra name sent for proof by DNS record (domain pointers that redirect, mail. names) could be shown by
+  TheSSLStore a minute later with a validation file instead, so no record was placed and the name waited. The
+  plugin now changes such a name back to a DNS record once, and never after the customer chose a way on the page
+  (shared core fix, the same as in the Plesk extension 0.29.2).
+
 0.14.0 (2026-12-19)
 Development version: not for production servers, not public.
 
