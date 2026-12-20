@@ -1,3 +1,24 @@
+0.18.0 (2026-12-20)
+Development version: not for production servers, not public.
+
+- New name: the plugin is now AutoInstall SSL, the name of the earlier plugin for DirectAdmin (2.0). The name is on
+  the menu entries, in the Plugin Manager (with an icon), on the pages, in the alert e-mails and in the guides. The
+  administrator and reseller pages carry the "AutoInstall SSL for DirectAdmin" logo; customer pages carry the
+  AutoInstall SSL logo until the hosting provider sets a name or logo of its own in Settings.
+- New ID: autoinstallssl (was sslautomation). The package is autoinstallssl.tar.gz and must be uploaded under that
+  name; the folder, the background job (/etc/cron.d/autoinstallssl), the sudo rule and the update folder are named
+  after it. The customers' certificate lists and keys (~/.sslplugin) are not touched.
+- Takes the place of AutoInstall SSL 2.0. DirectAdmin's Plugin Manager refuses an upload over an installed plugin
+  with the same ID, so either delete 2.0 there and add the package, or (as root) unpack the package over 2.0's folder
+  and run scripts/update.sh. The second way removes every file of 2.0, closes its folders (2.0 left them writable by
+  every user of the server) and keeps its mode setting (live or test). Either way "Orders of AutoInstall SSL 2.0"
+  moves the orders it has not finished, as before.
+- A server with a development version under the former ID (sslautomation, or sslplugin) is taken over on install:
+  settings, API credentials, logo and run history move to the new entry and the former entry is removed. A former
+  version cannot update itself to this one: upload the package once.
+- The install now removes every file in the plugin's folder that is not part of the package (the plugin's own data
+  stays), so nothing of a former version stays reachable.
+
 0.17.7 (2026-12-20)
 Development version: not for production servers, not public.
 
