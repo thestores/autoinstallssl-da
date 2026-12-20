@@ -1,3 +1,10 @@
+0.17.6 (2026-12-20)
+Development version: not for production servers, not public.
+
+- Fix: the page shown when a certificate file cannot be downloaded (a stale form, a file that cannot be made) carried
+  a broken language mark, so screen readers and browser translation could not tell its language; its error text was
+  English for every customer. Both follow the customer's language now.
+
 0.17.5 (2026-12-20)
 Development version: not for production servers, not public.
 
