@@ -140,6 +140,7 @@ try {
     if (!$files->isFromAnotherServer($data)) {
         try {
             $acme = $panel->acme();
+            $acme->leftovers();
             if ($acme->connected()) {
                 $acme->apply($data);
                 foreach ($acme->rows($data) as $row) {

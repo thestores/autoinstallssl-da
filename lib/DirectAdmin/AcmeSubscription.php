@@ -85,7 +85,13 @@ final class AcmeSubscription
             $row  = ['website' => $domain, 'names' => [$domain, 'www.' . $domain], 'on' => $on, 'taken' => isset($taken[$domain]), 'not_after' => 0, 'issued_names' => [], 'left_out' => [], 'problem' => '', 'next_try' => 0, 'switch_at' => 0];
             $since = (int)($state['applied'][$domain] ?? 0);
             if ($on && !$row['taken'] && $since > 0) {
-                $now  = $this->issued($domain);
+                try {
+                    $now = $this->issued($domain);
+                } catch (ApiException $e) {
+                    $row['problem'] = \SslPlugin\I18n\Lang::t('DirectAdmin did not answer for this domain. Reload the page in a minute.');
+                    $rows[]         = $row;
+                    continue;
+                }
                 $last = $this->lastOrder($domain, $since);
                 if ($now !== null) {
                     $row['not_after']    = $now['not_after'];
@@ -120,46 +126,68 @@ final class AcmeSubscription
             return [];
         }
         $state   = $this->state();
+        $state['kid'] = $settings->kid; // whose keys the subscription's are, for a release after it was removed
         $taken   = self::taken($data);
         $changed = [];
+        $failed  = null;
         foreach ($this->domainNames() as $domain) {
-            if (in_array($domain, (array)($state['off'] ?? []), true) || isset($taken[$domain])) {
-                if ($this->release($domain, $state)) {
+            try {
+                if ($this->applyOne($domain, $provider, $settings, $state, $taken)) {
                     $changed[] = $domain;
                 }
-                continue;
+            } catch (ApiException $e) {
+                // this domain is tried again on the next run; the others still get theirs, and what was done is kept
+                $failed ??= $e;
+            } finally {
+                $this->saveState($state);
             }
-            $config = $this->config($domain);
-            if (!isset($state['before'][$domain])) {
-                $state['before'][$domain] = [
-                    'provider' => (string)($config['provider'] ?? ''),
-                    'kid'      => (string)($config['externalAccountKeyID'] ?? ''),
-                    'hmac'     => (string)($config['externalAccountHMAC'] ?? ''),
-                    'skip'     => array_values(array_map('strval', (array)($config['skipDNSNames'] ?? []))),
-                ];
-            }
-            $skip   = array_map('strval', (array)($config['skipDNSNames'] ?? []));
-            $wanted = array_values(array_unique(array_merge($skip, array_map(static fn (string $s): string => $s . '.' . $domain, self::SERVICE_NAMES))));
-            $right  = !empty($config['enabled']) && ($config['provider'] ?? '') === $provider
-                && ($config['externalAccountKeyID'] ?? '') === $settings->kid && ($config['externalAccountHMAC'] ?? '') === $settings->hmacKey()
-                && array_diff($wanted, $skip) === [];
-            if ($right) {
-                // already set this way before (by the customer on DirectAdmin's page): its certificate counts
-                $state['applied'][$domain] ??= 1;
-                continue;
-            }
-            $config['enabled']              = true;
-            $config['provider']             = $provider;
-            $config['externalAccountKeyID'] = $settings->kid;
-            $config['externalAccountHMAC']  = $settings->hmacKey();
-            $config['skipDNSNames']         = $wanted;
-            $this->save($domain, $config);
-            $state['applied'][$domain] = time();
-            $changed[]                 = $domain;
         }
-        $this->saveState($state);
+        if ($failed !== null && $changed === []) {
+            throw $failed;
+        }
 
         return $changed;
+    }
+
+    /**
+     * @param array<string,mixed> $state changed in place
+     * @param array<string,true> $taken
+     */
+    private function applyOne(string $domain, string $provider, \SslPlugin\Acme\AcmeSettings $settings, array &$state, array $taken): bool
+    {
+        if (in_array($domain, (array)($state['off'] ?? []), true) || isset($taken[$domain])) {
+            return $this->release($domain, $state);
+        }
+        $config = $this->config($domain);
+        if (!isset($state['before'][$domain])) {
+            $state['before'][$domain] = [
+                'enabled'  => !empty($config['enabled']),
+                'provider' => (string)($config['provider'] ?? ''),
+                'kid'      => (string)($config['externalAccountKeyID'] ?? ''),
+                'hmac'     => (string)($config['externalAccountHMAC'] ?? ''),
+                'skip'     => array_values(array_map('strval', (array)($config['skipDNSNames'] ?? []))),
+            ];
+        }
+        $skip   = array_map('strval', (array)($config['skipDNSNames'] ?? []));
+        $wanted = array_values(array_unique(array_merge($skip, array_map(static fn (string $s): string => $s . '.' . $domain, self::SERVICE_NAMES))));
+        $right  = !empty($config['enabled']) && ($config['provider'] ?? '') === $provider
+            && ($config['externalAccountKeyID'] ?? '') === $settings->kid && ($config['externalAccountHMAC'] ?? '') === $settings->hmacKey()
+            && array_diff($wanted, $skip) === [];
+        if ($right) {
+            // already set this way before (by the customer on DirectAdmin's page): its certificate counts
+            $state['applied'][$domain] ??= 1;
+
+            return false;
+        }
+        $config['enabled']              = true;
+        $config['provider']             = $provider;
+        $config['externalAccountKeyID'] = $settings->kid;
+        $config['externalAccountHMAC']  = $settings->hmacKey();
+        $config['skipDNSNames']         = $wanted;
+        $this->save($domain, $config);
+        $state['applied'][$domain] = time();
+
+        return true;
     }
 
     /** Switches the subscription on or off for one domain (applied at once when $data is given). */
@@ -178,16 +206,37 @@ final class AcmeSubscription
     /** Takes the subscription out of every domain (their earlier settings come back) and forgets it. */
     public function disconnect(): void
     {
+        $this->releaseAll();
+        $this->issuer->disconnect();
+    }
+
+    /**
+     * After the subscription was removed: domains DirectAdmin did not answer for then get their earlier settings
+     * now (the background run calls this while no subscription is connected).
+     */
+    public function leftovers(): void
+    {
+        if (!$this->issuer->connected() && is_file($this->storeFolder . '/' . self::STATE)) {
+            $this->releaseAll();
+        }
+    }
+
+    private function releaseAll(): void
+    {
         $state = $this->state();
+        $state['off'] = [];
         foreach (array_keys((array)($state['before'] ?? [])) as $domain) {
             try {
                 $this->release((string)$domain, $state);
             } catch (ApiException $e) {
-                // the domain is gone or DirectAdmin did not answer: nothing more to do for it
+                // DirectAdmin did not answer for it: kept, the next background run tries again
             }
         }
-        @unlink($this->storeFolder . '/' . self::STATE);
-        $this->issuer->disconnect();
+        if (array_filter((array)($state['before'] ?? [])) === []) {
+            @unlink($this->storeFolder . '/' . self::STATE);
+        } else {
+            $this->saveState($state);
+        }
     }
 
     /**
@@ -201,11 +250,12 @@ final class AcmeSubscription
         if (!is_array($before)) {
             return false;
         }
-        $settings = $this->issuer->settings();
-        $config   = $this->config($domain);
-        unset($state['before'][$domain], $state['applied'][$domain]);
-        $this->saveState($state);
-        if ($settings !== null && ($config['externalAccountKeyID'] ?? '') !== $settings->kid) {
+        $ours   = $this->issuer->settings()?->kid ?? (string)($state['kid'] ?? '');
+        $config = $this->config($domain);
+        if ($ours !== '' && ($config['externalAccountKeyID'] ?? '') !== $ours) {
+            unset($state['before'][$domain], $state['applied'][$domain]);
+            $this->saveState($state);
+
             return false; // someone set other keys since: theirs now
         }
         $added = array_map(static fn (string $s): string => $s . '.' . $domain, self::SERVICE_NAMES);
@@ -213,11 +263,15 @@ final class AcmeSubscription
             array_map('strval', (array)($config['skipDNSNames'] ?? [])),
             static fn (string $n): bool => !in_array($n, $added, true) || in_array($n, (array)$before['skip'], true)
         ));
+        $config['enabled']              = (bool)($before['enabled'] ?? true); // records before 0.17.1 kept no 'enabled'
         $config['provider']             = $before['provider'] !== '' ? $before['provider'] : 'letsencrypt';
         $config['externalAccountKeyID'] = (string)$before['kid'];
         $config['externalAccountHMAC']  = (string)$before['hmac'];
         $config['skipDNSNames']         = $skip;
         $this->save($domain, $config);
+        // forgotten only once the earlier settings are back (a failed write is tried again on the next run)
+        unset($state['before'][$domain], $state['applied'][$domain]);
+        $this->saveState($state);
 
         return true;
     }
