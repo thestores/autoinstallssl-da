@@ -16,6 +16,9 @@ use SslPlugin\Panel\PanelException;
  */
 final class Keys implements \SslPlugin\Panel\Keys
 {
+    /** key files compared in one search, per folder */
+    private const LOCAL_MAX = 5000;
+
     private readonly string $folder;
 
     public function __construct(string $storeFolder, private readonly ?Sites $sites = null, private readonly ?Domains $domains = null)
@@ -71,6 +74,11 @@ final class Keys implements \SslPlugin\Panel\Keys
      * it had not installed yet (OldPlugin), then the keys next to the certificates DirectAdmin serves for the
      * user's domains (a certificate installed by hand or by an earlier plugin).
      *
+     * Every key file is compared (reading a small local file costs nothing; a customer with many orders and
+     * reissues has more than a few dozen keys, and a key that is not looked at reads as "issued somewhere else").
+     * $limit only caps the questions to DirectAdmin, one per domain. LOCAL_MAX is a guard against a folder
+     * someone filled on purpose.
+     *
      * @return array{id:string,text:string}|null
      */
     public function findKeyFor(array $certificates, int $limit = 60): ?array
@@ -88,7 +96,7 @@ final class Keys implements \SslPlugin\Panel\Keys
         }
         $seen = 0;
         foreach (glob($this->folder . '/k*.pem') ?: [] as $file) {
-            if (++$seen > $limit) {
+            if (++$seen > self::LOCAL_MAX) {
                 break;
             }
             $id   = basename($file, '.pem');
@@ -98,8 +106,9 @@ final class Keys implements \SslPlugin\Panel\Keys
             }
         }
         $earlier = dirname($this->folder, 2) . '/.keys';
+        $seen    = 0;
         foreach (is_dir($earlier) && !is_link($earlier) ? (glob($earlier . '/*.key') ?: []) : [] as $file) {
-            if (++$seen > $limit) {
+            if (++$seen > self::LOCAL_MAX) {
                 break;
             }
             $text = !is_link($file) && is_file($file) && filesize($file) < 16384 ? trim((string)@file_get_contents($file)) : '';
@@ -114,7 +123,7 @@ final class Keys implements \SslPlugin\Panel\Keys
         if ($this->sites === null || $this->domains === null) {
             return null;
         }
-        foreach (array_slice($this->domains->names(), 0, max(0, $limit - $seen)) as $domain) {
+        foreach (array_slice($this->domains->names(), 0, max(0, $limit)) as $domain) {
             $current = $this->sites->current($domain);
             $text    = (string)($current['key'] ?? '');
             if ($text !== '' && in_array(self::publicPart($text), $wanted, true)) {
