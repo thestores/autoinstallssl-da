@@ -10,8 +10,9 @@ ini_set('serialize_precision', '-1');
  * through DirectAdmin's API with the login key the scheduler passed in SSLPLUGIN_DA_API.
  *
  *   job.php job:run [--sites] [--look=SLOT]   prints the report the scheduler keeps for the administrator's page
- *   job.php adopt                             orders of the earlier plugin (OldPlugin): {order: token} on stdin,
- *                                             each token added like one the customer pastes; prints {order: {ok, message}}
+ *   job.php adopt                             orders of the earlier plugin (OldPlugin): {tokens: {order: token}, zones: [..]}
+ *                                             on stdin, each token added like one the customer pastes when all the
+ *                                             order's names are in the account's zones; prints {order: {ok, message}}
  *   job.php version
  */
 
@@ -65,11 +66,32 @@ if ($command === 'adopt') {
         $files  = new AccountStore((string)($user['dir'] ?? ''), ServerId::current());
         $client = new Client(new CurlTransport(), $config->environment(), (new ActivityLog($files->directory()))->gateway(...), Plugin::broker());
         $redeem = new Redeemer($client, $config->environment(), $files);
-        $tokens = json_decode((string)stream_get_contents(STDIN, 65536), true);
+        $input  = json_decode((string)stream_get_contents(STDIN, 65536), true);
+        $tokens = is_array($input['tokens'] ?? null) ? $input['tokens'] : [];
+        $zones  = array_values(array_filter(array_map('strval', is_array($input['zones'] ?? null) ? $input['zones'] : [])));
         $answer = [];
-        foreach (is_array($tokens) ? array_slice($tokens, 0, 200, true) : [] as $order => $token) {
+        foreach (array_slice($tokens, 0, 200, true) as $order => $token) {
             try {
-                $done           = $redeem->redeem((string)$token);
+                $done  = $redeem->redeem((string)$token);
+                $names = $done['record']->names;
+                if ($names === [] && $done['record']->stage === \SslPlugin\Order\Snapshot::STAGE_ISSUED) {
+                    try {
+                        $names = \SslPlugin\DirectAdmin\OldPlugin::certNames($client->files(\SslPlugin\Gateway\Token::parse((string)$token)));
+                    } catch (Throwable $e) {
+                        $names = [];
+                    }
+                }
+                if (!\SslPlugin\DirectAdmin\OldPlugin::namesWithin($names, $zones)) {
+                    // the order number came from a file in the customer's home: it may be someone else's order
+                    if ($done['added']) {
+                        $id = $done['record']->id;
+                        $files->update(static fn (StoreData $data) => $data->remove($id));
+                    }
+                    $answer[$order] = ['ok' => false, 'message' => $names === []
+                        ? 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the SSL Certificates page.'
+                        : 'Not moved: the order is for ' . implode(', ', array_slice($names, 0, 3)) . ', which is not a domain of this customer.'];
+                    continue;
+                }
                 $names          = implode(', ', array_slice($done['record']->names, 0, 3));
                 $answer[$order] = ['ok' => true, 'message' => ($done['added'] ? 'Added to the customer\'s list' : 'Already on the customer\'s list') . ($names !== '' ? ' (' . $names . ')' : '') . '.'];
             } catch (Throwable $e) {

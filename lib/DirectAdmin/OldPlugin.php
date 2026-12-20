@@ -221,6 +221,96 @@ final class OldPlugin
         return null;
     }
 
+    /**
+     * The DNS zones of a user's account (its domains and domain pointers), read by root from DirectAdmin's files.
+     * An order is moved only when all its names are one of these or below one: the order number comes from a file
+     * in the customer's own home, so it could name an order of another customer of the same reseller account.
+     *
+     * @return list<string>
+     */
+    public static function zones(string $user, string $usersDir = Plugin::USERS): array
+    {
+        if (!Api::validUser($user)) {
+            return [];
+        }
+        $dir   = $usersDir . '/' . $user;
+        $zones = [];
+        foreach (preg_split('/\R/', (string)@file_get_contents($dir . '/domains.list')) ?: [] as $domain) {
+            $domain = strtolower(trim($domain));
+            if (!self::plainName($domain)) {
+                continue;
+            }
+            $zones[] = $domain;
+            foreach (preg_split('/\R/', (string)@file_get_contents($dir . '/domains/' . $domain . '.pointers')) ?: [] as $line) {
+                $pointer = strtolower(trim(explode('=', $line, 2)[0]));
+                if (self::plainName($pointer)) {
+                    $zones[] = $pointer;
+                }
+            }
+        }
+
+        return array_values(array_unique($zones));
+    }
+
+    /** Whether every name is one of the zones or below one (a wildcard counts by its base); false for no names */
+    public static function namesWithin(array $names, array $zones): bool
+    {
+        if ($names === [] || $zones === []) {
+            return false;
+        }
+        foreach ($names as $name) {
+            $name = strtolower(trim((string)$name));
+            $name = str_starts_with($name, '*.') ? substr($name, 2) : $name;
+            $in   = false;
+            foreach ($zones as $zone) {
+                if ($name === $zone || str_ends_with($name, '.' . $zone)) {
+                    $in = true;
+                    break;
+                }
+            }
+            if (!$in) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The names of the certificate in the Gateway's files answer (an issued TheSSLStore order lists no names of its
+     * own any more): the subject alternative names of the first certificate that has any.
+     *
+     * @param array<string,mixed> $files
+     * @return list<string>
+     */
+    public static function certNames(array $files): array
+    {
+        foreach ((array)($files['files'] ?? []) as $file) {
+            $pem    = is_array($file) ? (string)($file['content'] ?? '') : '';
+            $parsed = $pem !== '' ? @openssl_x509_parse($pem) : false;
+            if (!is_array($parsed)) {
+                continue;
+            }
+            $names = [];
+            foreach (explode(',', (string)($parsed['extensions']['subjectAltName'] ?? '')) as $entry) {
+                $entry = trim($entry);
+                if (str_starts_with($entry, 'DNS:')) {
+                    $names[] = strtolower(substr($entry, 4));
+                }
+            }
+            if ($names !== []) {
+                return array_values(array_unique($names));
+            }
+        }
+
+        return [];
+    }
+
+    private static function plainName(string $name): bool
+    {
+        return $name !== '' && preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/', $name) === 1;
+    }
+
     public static function orderNumber(string $order): string
     {
         $order = trim($order);
@@ -261,7 +351,7 @@ final class OldPlugin
         if (!is_resource($process)) {
             return null;
         }
-        fwrite($pipes[0], (string)json_encode($tokens));
+        fwrite($pipes[0], (string)json_encode(['tokens' => $tokens, 'zones' => self::zones($user)]));
         fclose($pipes[0]);
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
