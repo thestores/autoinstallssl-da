@@ -1,3 +1,12 @@
+0.17.2 (2026-12-20)
+Development version: not for production servers, not public.
+
+- Security: moving orders of AutoInstall SSL 2.0 now checks that an order belongs to the customer it is moved to.
+  The order number comes from a file in the customer's own home folder, so before, a customer could make the move
+  put another customer's order (of the same reseller account) on their own list. An order is now moved only when
+  all its names are the customer's domains or domain pointers, or names below them; for an issued order the names
+  are read from its certificate. An order that does not match is left alone, and the move page says why.
+
 0.17.1 (2026-12-20)
 Development version: not for production servers, not public.
 
