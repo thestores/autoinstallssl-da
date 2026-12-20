@@ -1,3 +1,11 @@
+0.17.4 (2026-12-20)
+Development version: not for production servers, not public.
+
+- Background runs take turns: the customer whose run started longest ago goes first, and one run (every 10 minutes)
+  starts no new customer after 8 minutes and stops a job still running then. A customer who makes their own job hang
+  (possible with shell access) can no longer push the runs past each other and delay everyone's renewals: the others
+  get their turn in the same or the next run. The scheduler log says when customers were left for the next run.
+
 0.17.3 (2026-12-20)
 Development version: not for production servers, not public.
 
