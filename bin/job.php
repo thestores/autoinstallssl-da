@@ -88,7 +88,7 @@ if ($command === 'adopt') {
                         $files->update(static fn (StoreData $data) => $data->remove($id));
                     }
                     $answer[$order] = ['ok' => false, 'message' => $names === []
-                        ? 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the SSL Certificates page.'
+                        ? 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the AutoInstall SSL page.'
                         : 'Not moved: the order is for ' . implode(', ', array_slice($names, 0, 3)) . ', which is not a domain of this customer.'];
                     continue;
                 }

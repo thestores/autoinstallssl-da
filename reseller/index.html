@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * DirectAdmin reseller side (Extra Features → SSL Certificates at reseller level). Runs as the reseller, which can
+ * DirectAdmin reseller side (Extra Features → AutoInstall SSL at reseller level). Runs as the reseller, which can
  * read nothing of root's: it shows the overview the scheduler keeps for this reseller alone
  * (data/resellers/<reseller>.json: its own account and the accounts it created). Read only: no settings, no runs.
  */
@@ -46,11 +46,11 @@ try {
         'pages'     => '/CMD_PLUGINS/' . Plugin::ID . '/index.html',
     ]);
 } catch (Throwable $e) {
-    error_log('sslautomation reseller: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('autoinstallssl reseller: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $content = $view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The page could not be shown.', 'code' => 'RESELLER']);
 }
 ?>
 <style><?= (string)@file_get_contents($core . '/assets/sslplugin.css') ?>
 .sp{max-width:1200px;margin:0 auto;padding:8px 4px;text-align:left}
 </style>
-<div class="sp"><?= $content ?></div>
+<div class="sp"><?= \SslPlugin\Branding\Product::banner($core . '/assets', 'directadmin') ?><?= $content ?></div>

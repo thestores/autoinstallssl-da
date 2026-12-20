@@ -6,7 +6,7 @@
 set -uo pipefail
 U="$1"; DOMAIN="$2"; TOK="$(cat)"
 J="$(mktemp)"; O="$(mktemp)"; trap 'rm -f "$J" "$O"' EXIT
-B=https://127.0.0.1:2222; P="$B/CMD_PLUGINS/sslautomation/index.html"
+B=https://127.0.0.1:2222; P="$B/CMD_PLUGINS/autoinstallssl/index.html"
 txt() { sed -e 's/<style[^>]*>.*<\/style>//g' -e 's/<[^>]*>/ /g' "$O" | tr -s ' \n' ' ' | grep -o '&larr; .\{0,'"${1:-500}"'\}' | head -1 | sed "s/$TOK/<token>/g"; }
 field() { grep -o 'name="sp_form" value="[0-9a-f]*"' "$O" | grep -o '[0-9a-f]\{64\}' | head -1; }
 PW=$(sudo awk -v u="$U" '$1==u{print $2}' /root/test-accounts.txt)

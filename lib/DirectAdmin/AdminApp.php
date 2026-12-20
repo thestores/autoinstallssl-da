@@ -16,7 +16,7 @@ use SslPlugin\Whm\Overview;
 use SslPlugin\Whm\Settings;
 
 /**
- * The administrator's pages (Extra Features → SSL Certificates at admin level, run as root):
+ * The administrator's pages (Extra Features → AutoInstall SSL at admin level, run as root):
  *   ?page=          every user's certificates, from the overview the scheduler keeps; POST do=run starts a run;
  *                   POST do=hostname_on / hostname_off: the server certificate is ordered from this administrator's
  *                   account / from nobody (Hostname)
@@ -133,7 +133,7 @@ final class AdminApp
         }
         Plugin::log('server certificate: ordered from the account ' . $this->user . ' from now on');
 
-        return ['tone' => 'success', 'title' => 'Ready', 'text' => 'Switch to your user level, open SSL Certificates, add the token and pick ' . (Hostname::setting()['name'] ?? 'the host name') . '.'];
+        return ['tone' => 'success', 'title' => 'Ready', 'text' => 'Switch to your user level, open AutoInstall SSL, add the token and pick ' . (Hostname::setting()['name'] ?? 'the host name') . '.'];
     }
 
     /** @param array<string,mixed> $post */
@@ -343,7 +343,7 @@ final class AdminApp
             'flash'     => $flash,
             'rows'      => $rows,
             'waiting'   => OldPlugin::waitingCount($found, $results),
-            'installed' => is_dir(OldPlugin::DIR),
+            'installed' => is_dir(OldPlugin::KEPT),
             'ready'     => Credentials::load($this->credentialsFile)->pair($mode) !== null,
             'sandbox'   => $mode === Environment::SANDBOX,
             'otherMode' => $earlier !== '' && $earlier !== $mode,

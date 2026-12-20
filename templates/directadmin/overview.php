@@ -14,7 +14,7 @@
  * @var string $version
  * @var string $daVersion  DirectAdmin's version here
  * @var bool $daTooOld  older than Plugin::MIN_DIRECTADMIN
- * @var int $earlier  orders of the earlier plugin AutoInstall SSL 2.0 that are not moved yet
+ * @var int $earlier  orders of the earlier version AutoInstall SSL 2.0 that are not moved yet
  * @var bool $tssReady  TheSSLStore API credentials are saved for the current mode (live or test)
  * @var string $newVersion  a newer signed version waits on the Updates page, '' when not
  * @var bool $reseller  a reseller's page: only its own account and the accounts it created, no server settings
@@ -34,8 +34,8 @@ $ago = static function (int $time): string {
 ?>
 <div class="sp-head">
     <div>
-        <h1 class="sp-title">SSL Certificates</h1>
-        <p class="sp-lead"><?= ($reseller ?? false) ? 'Certificates of your customers (and of your own account) managed with the plugin. Customers add and manage them on their own SSL Certificates page.' : 'Certificates the customers on this server manage with the plugin.' ?></p>
+        <h1 class="sp-title">Overview</h1>
+        <p class="sp-lead"><?= ($reseller ?? false) ? 'Certificates of your customers (and of your own account) managed with the plugin. Customers add and manage them on their own AutoInstall SSL page.' : 'Certificates the customers on this server manage with the plugin.' ?></p>
     </div>
 <?php if (!($reseller ?? false)): ?>
     <div class="sp-row">
@@ -62,7 +62,7 @@ $ago = static function (int $time): string {
 <?= $this->part('notice', ['tone' => 'danger', 'title' => 'DirectAdmin ' . $daVersion . ' is too old for this plugin', 'text' => 'The plugin needs DirectAdmin ' . \SslPlugin\DirectAdmin\Plugin::MIN_DIRECTADMIN . ' or later (ACME settings with EAB keys per domain, and the hook that tells the plugin about certificate changes). Please update DirectAdmin.']) ?>
 <?php endif; ?>
 <?php if (($earlier ?? 0) > 0 && !($reseller ?? false)): ?>
-<?= $this->part('notice', ['tone' => 'info', 'title' => 'Orders of AutoInstall SSL 2.0 found', 'text' => $earlier . ' order(s) the earlier plugin sent but did not install yet can be moved here, so they are finished without the customer.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=move') . '">Move them</a>']) ?>
+<?= $this->part('notice', ['tone' => 'info', 'title' => 'Orders of AutoInstall SSL 2.0 found', 'text' => $earlier . ' order(s) version 2.0 sent but did not install yet can be moved here, so they are finished without the customer.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=move') . '">Move them</a>']) ?>
 <?php endif; ?>
 <?php if (!($tssReady ?? true) && !($reseller ?? false)): ?>
 <?= $this->part('notice', ['tone' => 'warning', 'title' => 'TheSSLStore tokens need your API credentials', 'text' => 'Customers with a TheSSLStore token are told the setup is not finished until you enter your reseller Partner Code and API key' . ($sandbox ? ' for the test environment' : '') . ' in Settings. GoGetSSL tokens work without them.', 'action' => '<a class="sp-btn" href="' . $e($self . '?page=settings') . '">Settings</a>']) ?>
@@ -72,9 +72,9 @@ $ago = static function (int $time): string {
 <?php endif; ?>
 <?php if ($reseller ?? false): ?>
 <?php elseif (!$scheduled): ?>
-<?= $this->part('notice', ['tone' => 'danger', 'title' => 'The scheduled task is missing', 'text' => 'Without it certificates only move on when a customer opens the page. Install the plugin again (same version) to put the task back (/etc/cron.d/sslautomation).']) ?>
+<?= $this->part('notice', ['tone' => 'danger', 'title' => 'The scheduled task is missing', 'text' => 'Without it certificates only move on when a customer opens the page. Install the plugin again (same version) to put the task back (/etc/cron.d/autoinstallssl).']) ?>
 <?php elseif ($writtenAt > 0 && time() - $writtenAt > 3600): ?>
-<?= $this->part('notice', ['tone' => 'warning', 'title' => 'The background job has not finished a run for over an hour', 'text' => 'Last run: ' . gmdate('j M Y, H:i', $writtenAt) . ' UTC. Check /etc/cron.d/sslautomation and the Log page.']) ?>
+<?= $this->part('notice', ['tone' => 'warning', 'title' => 'The background job has not finished a run for over an hour', 'text' => 'Last run: ' . gmdate('j M Y, H:i', $writtenAt) . ' UTC. Check /etc/cron.d/autoinstallssl and the Log page.']) ?>
 <?php endif; ?>
 
 <?php if (!($reseller ?? false) && isset($hostname) && $hostname['name'] !== ''): ?>
@@ -89,7 +89,7 @@ $ago = static function (int $time): string {
 <?php if ($hostname['user'] === ''): ?>
     <p class="sp-help">Buy a token for <?= $e($hostname['name']) ?> and order the certificate from your own account: the host name then shows up among your websites at user level, and the plugin proves, installs and renews it like any website. When it installs the certificate, DirectAdmin's own automatic certificate for the host name is switched off.</p>
 <?php else: ?>
-    <p class="sp-help">Ordered from the account <strong><?= $e($hostname['user']) ?></strong>: at that account's user level, open SSL Certificates, add the token and pick <?= $e($hostname['name']) ?>.</p>
+    <p class="sp-help">Ordered from the account <strong><?= $e($hostname['user']) ?></strong>: at that account's user level, open AutoInstall SSL, add the token and pick <?= $e($hostname['name']) ?>.</p>
 <?php endif; ?>
     <div class="sp-row">
 <?php if ($hostname['user'] !== $hostname['me'] && $hostname['me'] !== ''): ?>

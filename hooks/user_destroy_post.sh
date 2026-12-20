@@ -3,5 +3,5 @@
 # so DirectAdmin's own action is never held up or failed by the plugin.
 U="$username"
 case "$U" in ''|*[!a-z0-9]*) exit 0 ;; esac
-setsid /usr/local/bin/php -n /usr/local/directadmin/plugins/sslautomation/bin/scheduler.php --gone="$U" </dev/null >/dev/null 2>&1 &
+setsid /usr/local/bin/php -n /usr/local/directadmin/plugins/autoinstallssl/bin/scheduler.php --gone="$U" </dev/null >/dev/null 2>&1 &
 exit 0

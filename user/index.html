@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * DirectAdmin user side: the plugin's one page (Extra Features → SSL Certificates). DirectAdmin runs it as the
+ * DirectAdmin user side: the plugin's one page (Extra Features → AutoInstall SSL). DirectAdmin runs it as the
  * logged-in user and puts what it prints into its own page. It only connects the parts; what happens is decided
  * by the shared core (SslPlugin\Web\App). Nothing here names the seller: the user side is white-label.
  */
@@ -25,7 +25,7 @@ try {
     $content = UserPage::pointDownloads($page->handle());
 } catch (Throwable $e) {
     // never a blank page or a PHP error for the user; the detail goes to DirectAdmin's error log
-    error_log('sslautomation: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('autoinstallssl: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $content = $view->render('cpanel/problem', ['title' => Lang::t('Something went wrong'), 'text' => Lang::t('The page could not be shown.'), 'code' => 'PAGE']);
 }
 
@@ -42,6 +42,9 @@ $help   = $config->supportUrl();
     <div class="sp-brand"><img src="<?= View::e($logo) ?>" alt="<?= View::e($brand !== '' ? $brand : 'Logo') ?>"></div>
 <?php elseif ($brand !== ''): ?>
     <div class="sp-brand"><span><?= View::e($brand) ?></span></div>
+<?php else: ?>
+    <?= \SslPlugin\Branding\Product::banner($core . '/assets') ?>
+
 <?php endif; ?>
 <?= $content ?>
 <?php if ($help !== ''): ?>

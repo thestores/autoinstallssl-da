@@ -13,7 +13,7 @@ use SslPlugin\Gateway\TransportException;
 /**
  * The user side of the relay on DirectAdmin (DA-26). The user's page and job run as the user, and only root may read
  * the hosting provider's TSS API credentials, so each Gateway call for a TSS token is handed to bin/relay.php as root
- * through sudo: /etc/sudoers.d/sslautomation (scripts/install.sh) lets every user run exactly Plugin::RELAY_COMMAND and
+ * through sudo: /etc/sudoers.d/autoinstallssl (scripts/install.sh) lets every user run exactly Plugin::RELAY_COMMAND and
  * nothing else, and sudo tells the relay who asked (SUDO_UID). This is DirectAdmin's counterpart of cPanel's admin
  * binary. The request goes on standard input, the answer comes back on standard output; see Relay for every check.
  */

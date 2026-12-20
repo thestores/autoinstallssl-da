@@ -1,8 +1,8 @@
-# SSL Certificates for DirectAdmin: administrator guide
+# AutoInstall SSL for DirectAdmin: administrator guide
 
 The plugin lets your customers install and keep SSL certificates from **TheSSLStore** and **GoGetSSL** on their
 websites by themselves. A customer buys a certificate from you or from us, gets a **token**, and pastes it into
-**SSL Certificates** in DirectAdmin. From then on, the plugin does the rest: it proves that the domain belongs to the
+**AutoInstall SSL** in DirectAdmin. From then on, the plugin does the rest: it proves that the domain belongs to the
 customer, installs the certificate, replaces it when it is reissued or renewed, and sends alerts.
 
 > Development version (0.x): not for production servers yet.
@@ -19,25 +19,36 @@ customer, installs the certificate, replaces it when it is reissued or renewed, 
 
 ## Install
 
-1. Download the package: `https://ggssl.com/cdn/releases/directadmin-unified/<version>/sslautomation.tar.gz`.
+1. Download the package: `https://ggssl.com/cdn/releases/directadmin-unified/<version>/autoinstallssl.tar.gz`.
 2. In DirectAdmin at administrator level open **Plugin Manager → Add plugin** and upload the file.
-   The file **must be named `sslautomation.tar.gz`**: DirectAdmin names the plugin's folder after the file, and the
+   The file **must be named `autoinstallssl.tar.gz`**: DirectAdmin names the plugin's folder after the file, and the
    plugin refuses to install under any other name.
 3. Make sure the plugin is **active**.
 
-Up to 0.15.x the plugin was installed as `sslplugin`. Installing `sslautomation.tar.gz` on such a server takes it
-over by itself: settings, TheSSLStore API credentials, logo and run history move to the new entry, the old entry, its
-background job and sudo rule are removed, and the customers keep their certificates and keys (`~/.sslplugin` stays
-as it is). The old entry cannot update itself to the new one; upload the new package once.
+**AutoInstall SSL 2.0 on the server.** This version has the same ID (`autoinstallssl`) and takes the place of 2.0.
+DirectAdmin's Plugin Manager does not accept an upload over an installed plugin with the same ID, so use one of:
 
-The install adds a background job (`/etc/cron.d/sslautomation`) that runs every ten minutes. It moves orders on,
+- *In DirectAdmin:* delete AutoInstall SSL 2.0 in the Plugin Manager, then add `autoinstallssl.tar.gz`. The keys 2.0
+  left in the customers' home folders stay, so its unfinished orders can still be moved (see *Moving from
+  AutoInstall SSL 2.0*).
+- *From the shell, as root:* `tar -xzf autoinstallssl.tar.gz -C /usr/local/directadmin/plugins/autoinstallssl && sh
+  /usr/local/directadmin/plugins/autoinstallssl/scripts/update.sh`. The install removes every file of 2.0, closes its
+  folders (2.0 left them writable by every user) and keeps its mode setting (live or test) for the move page.
+
+**A development version on the server.** Up to 0.15.x the plugin was installed as `sslplugin`, up to 0.17.x as
+`sslautomation`. Installing `autoinstallssl.tar.gz` on such a server takes it over by itself: settings, TheSSLStore
+API credentials, logo and run history move to the new entry, the old entry, its background job and sudo rule are
+removed, and the customers keep their certificates and keys (`~/.sslplugin` stays as it is). The old entry cannot
+update itself to the new one; upload the new package once.
+
+The install adds a background job (`/etc/cron.d/autoinstallssl`) that runs every ten minutes. It moves orders on,
 installs issued certificates, renews and replaces them, and sends alerts. Customers don't need to keep the page
 open.
 
 ### Update
 
 The plugin updates itself from version 0.11.0 on. It looks for a new version once a day (a line in
-`/etc/cron.d/sslautomation`, at a time of its own on each server). A new version is shown on the administrator page and
+`/etc/cron.d/autoinstallssl`, at a time of its own on each server). A new version is shown on the administrator page and
 on its *Updates* page with what is new; *Install* there starts the update in the background (it takes a few
 seconds, the customer pages keep working). With *Install new versions automatically* (Settings) the daily look
 installs it by itself.
@@ -50,7 +61,7 @@ Before anything changes, the plugin checks:
 - the size and checksum of the downloaded package, and every file in it against the signed list (a file too many,
   a missing or changed one, or a link stops the update).
 
-The installed version is then kept as a copy (`/var/lib/sslautomation-update/`, root only), the new files are put in
+The installed version is then kept as a copy (`/var/lib/autoinstallssl-update/`, root only), the new files are put in
 place, the plugin's own update script runs and the new version must start and report its version. If it does not,
 the kept copy is put back by itself and that version is not installed automatically again. *Go back to version X*
 on the Updates page does the same by hand, one step back only. Settings, the overview and the customers'
@@ -58,9 +69,9 @@ certificates and keys are not touched by an update or by going back.
 
 The check reaches `https://ggssl.com/cdn/releases/directadmin-unified/` and sends nothing about the server. It
 works with DirectAdmin's own PHP (sodium checks the signature). The same can be done on the command line as root:
-`/usr/local/bin/php -n /usr/local/directadmin/plugins/sslautomation/bin/update.php status | check | install | rollback`.
+`/usr/local/bin/php -n /usr/local/directadmin/plugins/autoinstallssl/bin/update.php status | check | install | rollback`.
 
-Uploading a new `sslautomation.tar.gz` in the Plugin Manager still works too (and is the way from a version before
+Uploading a new `autoinstallssl.tar.gz` in the Plugin Manager still works too (and is the way from a version before
 0.11.0). Your settings, the overview and every customer's certificates and keys are kept. DirectAdmin's own
 "update URL" stays empty on purpose: it would install a package without any check.
 
@@ -73,9 +84,9 @@ list and keys stay in their home folder (`~/.sslplugin`), so installing the plug
 
 | Level | Menu | What it shows |
 |---|---|---|
-| Administrator | Extra Features → SSL Certificates | every customer's certificates, the server certificate, settings, log |
-| Reseller | Extra Features → SSL Certificates | the certificates of the reseller's customers and of the reseller's own account (read only) |
-| User | Extra Features → SSL Certificates | the customer's own certificates: add a token, follow the order, download, reissue, renew |
+| Administrator | Extra Features → AutoInstall SSL | every customer's certificates, the server certificate, settings, log |
+| Reseller | Extra Features → AutoInstall SSL | the certificates of the reseller's customers and of the reseller's own account (read only) |
+| User | Extra Features → AutoInstall SSL | the customer's own certificates: add a token, follow the order, download, reissue, renew |
 
 ## Administrator page
 
@@ -93,7 +104,7 @@ The server's host name (the DirectAdmin panel on port 2222, and the mail and FTP
 from a token too:
 
 1. On the administrator page, click **Order it from my account** in the **Server certificate** card.
-2. Switch to your user level and open **SSL Certificates**. The host name now shows up among your websites.
+2. Switch to your user level and open **AutoInstall SSL**. The host name now shows up among your websites.
 3. Add the token and pick the host name. The plugin proves it with a file in the server's default website
    (`/var/www/html`), installs it and renews it like any website.
 
@@ -116,7 +127,7 @@ mode, one for the test environment. *Save and try the credentials* tries each pa
   user. Leave the key field empty to keep the saved key.
 - A user's page and background run never call the certificate service with your credentials themselves. They hand
   each call to the plugin's root relay (`bin/relay.php`) through `sudo`: the install adds
-  `/etc/sudoers.d/sslautomation`, which lets every user run exactly `/usr/local/bin/php -n .../bin/relay.php` as root
+  `/etc/sudoers.d/autoinstallssl`, which lets every user run exactly `/usr/local/bin/php -n .../bin/relay.php` as root
   and nothing else (checked with `visudo` before it is put in place, removed with the plugin). sudo tells the relay
   which user asked. The relay first checks that the customer's token belongs to the order, allows only the plugin's
   own calls on that one order, takes your cost out of every answer, and blocks a user for the rest of the hour after
@@ -131,8 +142,8 @@ mode, one for the test environment. *Save and try the credentials* tries each pa
 
 ## Moving from AutoInstall SSL 2.0
 
-The earlier plugin *AutoInstall SSL* 2.0 for DirectAdmin (ID `autoinstallssl`) keeps no list of orders and no
-tokens. What it leaves behind is the private key of each order it sent but did not install yet, as
+The earlier version, *AutoInstall SSL* 2.0 for DirectAdmin, kept no list of orders and no tokens. This version
+takes its place (same ID). What it leaves behind is the private key of each order it sent but did not install yet, as
 `~/.keys/<TheSSLStore order number>.key` in the customer's home folder. While such keys exist, the administrator
 overview says so, with a link to *Orders of AutoInstall SSL 2.0* (`?page=move`).
 
@@ -143,17 +154,17 @@ overview says so, with a link to *Orders of AutoInstall SSL 2.0* (`?page=move`).
   key in `~/.keys` and keeps a copy in its own key folder. Nothing is reissued and the customer is not asked for
   anything.
 - An order of another reseller account, or of the other mode, is not found; the table says so, and the customer
-  can still add the token on the SSL Certificates page.
-- Certificates 2.0 has already installed leave no file behind. The customer adds the order's token on the SSL
-  Certificates page; the plugin takes the installed certificate's key from DirectAdmin and goes on from there.
+  can still add the token on the AutoInstall SSL page.
+- Certificates 2.0 has already installed leave no file behind. The customer adds the order's token on the
+  AutoInstall SSL page; the plugin takes the installed certificate's key from DirectAdmin and goes on from there.
 - Root only lists the file names; keys are read by the customer's own background run. Tokens are never shown or
-  logged. Both plugins can stay installed side by side; remove 2.0 under Plugin Manager once its orders are moved
-  (the key files stay in the customers' home folders).
+  logged. 2.0 itself is gone once this version is installed; its keys stay in the customers'
+  home folders.
 
 ## ACME subscriptions
 
 Customers who bought an ACME subscription (the server address and EAB keys their seller shows) connect it
-themselves under *SSL Certificates → ACME subscription*. The plugin checks the keys with the certificate authority
+themselves under *AutoInstall SSL → ACME subscription*. The plugin checks the keys with the certificate authority
 (and shows its terms), then writes the subscription into DirectAdmin's own ACME settings of each of the customer's
 domains (provider + EAB, as on DirectAdmin's SSL page) and asks DirectAdmin for the certificates. DirectAdmin proves,
 issues and renews them as root, like Let's Encrypt.
@@ -224,8 +235,8 @@ the administrator who created the account), with your name from the settings and
 
 | What you see | What to do |
 |---|---|
-| "The scheduled task is missing" | Install the same version again; it puts `/etc/cron.d/sslautomation` back. |
-| "The background job has not finished a run for over an hour" | Check the **Log** page and `/etc/cron.d/sslautomation`. |
+| "The scheduled task is missing" | Install the same version again; it puts `/etc/cron.d/autoinstallssl` back. |
+| "The background job has not finished a run for over an hour" | Check the **Log** page and `/etc/cron.d/autoinstallssl`. |
 | An order waits on "A test file … could not be seen from outside" | The domain points to another server, or something in front of the website (redirect, firewall, proxy) hides the file. For a domain added a moment ago, wait a few minutes: DirectAdmin reloads the web server for it about a minute later (nginx and OpenLiteSpeed take longer). |
-| "Please upload the package as sslautomation.tar.gz" | Remove the entry and upload the file again under exactly that name. |
+| "Please upload the package as autoinstallssl.tar.gz" | Remove the entry and upload the file again under exactly that name. |
 | A certificate needs attention | Open the customer's certificate (log in as the customer); the page says what is wrong and what to do. |

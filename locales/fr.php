@@ -8,7 +8,7 @@ declare(strict_types=1);
  * Only texts the core file does not have; tools/i18n.py checks that this file covers exactly those.
  */
 return [
-    'Back to SSL Certificates' => 'Retour aux certificats SSL',
+    'Back to {product}' => 'Retour à {product}',
     'DirectAdmin could not add the DNS record.' => 'DirectAdmin n\'a pas pu ajouter l\'enregistrement DNS.',
     'DirectAdmin could not be reached on this server ({error}).' => 'DirectAdmin est injoignable sur ce serveur ({error}).',
     'DirectAdmin could not be reached on this server.' => 'DirectAdmin est injoignable sur ce serveur.',
@@ -29,7 +29,7 @@ return [
     'The private key could not be saved (is the disk full?).' => 'La clé privée n\'a pas pu être enregistrée (le disque est-il plein ?).',
     'The private key is no longer on this server.' => 'La clé privée n\'est plus sur ce serveur.',
     'The validation file could not be written to {folder}.' => 'Le fichier de validation n\'a pas pu être écrit dans {folder}.',
-    'The validation folder of the server host name ({folder}) is not ready. Open SSL Certificates at the administrator level once, or let the next background run (ten minutes) set it up again.' => 'Le dossier de validation du nom d\'hôte du serveur ({folder}) n\'est pas prêt. Ouvrez une fois Certificats SSL au niveau administrateur, ou laissez la prochaine exécution en arrière-plan (dix minutes) le remettre en place.',
+    'The validation folder of the server host name ({folder}) is not ready. Open AutoInstall SSL at the administrator level once, or let the next background run (ten minutes) set it up again.' => 'Le dossier de validation du nom d\'hôte du serveur ({folder}) n\'est pas prêt. Ouvrez une fois AutoInstall SSL au niveau administrateur, ou laissez la prochaine exécution en arrière-plan (dix minutes) le remettre en place.',
     'This domain pointer redirects to its domain, so the certificate authority cannot read a validation file on it. Choose a DNS record as the proof for this name.' => 'Ce pointeur de domaine redirige vers son domaine : l\'autorité de certification ne peut donc pas y lire de fichier de validation. Choisissez un enregistrement DNS comme preuve pour ce nom.',
     'under SSL Certificates, pasted together with its certificate (DirectAdmin takes no key on its own)' => 'dans Certificats SSL, collée avec son certificat (DirectAdmin n\'accepte pas de clé seule)',
     'DirectAdmin cannot get certificates from this ACME server. It works with the ACME servers of Sectigo, DigiCert, GlobalSign, Google, SSL.com, Actalis and ZeroSSL.' => 'DirectAdmin ne peut pas obtenir de certificats auprès de ce serveur ACME. Il fonctionne avec les serveurs ACME de Sectigo, DigiCert, GlobalSign, Google, SSL.com, Actalis et ZeroSSL.',

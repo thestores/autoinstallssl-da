@@ -1,7 +1,7 @@
 #!/bin/bash
 # dasession.sh USER [PATH] [POSTDATA]  (runs ON the DA dev server) - logs a test user in with the password from
 # /root/test-accounts.txt and requests a plugin page, the way a browser does. Prints the page body.
-U="$1"; P="${2:-/CMD_PLUGINS/sslautomation/index.html}"; D="${3:-}"
+U="$1"; P="${2:-/CMD_PLUGINS/autoinstallssl/index.html}"; D="${3:-}"
 J=/tmp/dasess-$U.jar
 PW=$(sudo awk -v u="$U" '$1==u{print $2}' /root/test-accounts.txt)
 [ -s "$J" ] && curl -sk -b "$J" -o /dev/null -w '%{http_code}' https://127.0.0.1:2222/CMD_API_SHOW_USER_CONFIG | grep -q 200 || \

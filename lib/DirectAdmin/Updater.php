@@ -27,9 +27,9 @@ use SslPlugin\Update\UpdateException;
 final class Updater
 {
     public const SOURCE  = 'https://ggssl.com/cdn/releases/directadmin-unified/';
-    public const PRODUCT = 'sslautomation-directadmin';
+    public const PRODUCT = 'autoinstallssl-directadmin';
     public const NEEDED  = ['plugin.conf', 'scripts/install.sh', 'scripts/update.sh', 'core/src/Autoload.php', 'bin/update.php'];
-    public const WORK    = '/var/lib/sslautomation-update';
+    public const WORK    = '/var/lib/autoinstallssl-update';
     public const STATE   = Plugin::DATA . '/update.json';
 
     /**

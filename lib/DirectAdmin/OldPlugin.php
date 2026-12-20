@@ -12,7 +12,8 @@ use SslPlugin\Gateway\Token;
 use SslPlugin\Gateway\TransportException;
 
 /**
- * Moves the orders of the earlier plugin "AutoInstall SSL" 2.0 for DirectAdmin (ID autoinstallssl) over to this one.
+ * Moves the orders of the earlier version, AutoInstall SSL 2.0 for DirectAdmin (the same ID, autoinstallssl), over
+ * to this one.
  *
  * 2.0 keeps no list of orders and no tokens: the customer pasted the token on every visit. What it leaves behind is
  * the private key of an order it sent but did not install yet, as ~/.keys/<TheSSLStore order number>.key in the
@@ -31,16 +32,20 @@ use SslPlugin\Gateway\TransportException;
  */
 final class OldPlugin
 {
-    public const DIR     = '/usr/local/directadmin/plugins/autoinstallssl';
+    /**
+     * What is kept of 2.0. This plugin has 2.0's ID and is installed in its place: scripts/install.sh puts 2.0's
+     * setting (admin/config.json, the mode) here and removes 2.0's own files.
+     */
+    public const KEPT    = Plugin::DATA . '/earlier-2.0';
     public const RESULTS = Plugin::DATA . '/migration.json';
     /** orders moved by one press of "Move all": each takes a few seconds */
     public const BATCH = 15;
     private const PER_USER = 200;
 
     /** The environment 2.0 worked in (its admin setting LIVE / TEST), '' when it cannot be read */
-    public static function environment(string $dir = self::DIR): string
+    public static function environment(string $dir = self::KEPT): string
     {
-        $config = is_file($dir . '/admin/config.json') ? json_decode((string)@file_get_contents($dir . '/admin/config.json'), true) : null;
+        $config = is_file($dir . '/config.json') ? json_decode((string)@file_get_contents($dir . '/config.json'), true) : null;
         $mode   = is_array($config) ? strtoupper((string)($config['apiMode'] ?? '')) : '';
 
         return match ($mode) {
@@ -214,14 +219,14 @@ final class OldPlugin
                 }
             }
             if ($names === []) {
-                return 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the SSL Certificates page.';
+                return 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the AutoInstall SSL page.';
             }
             if (!self::namesWithin($names, $zones)) {
                 return 'Not moved: the order is for ' . implode(', ', array_slice($names, 0, 3)) . ', which is not a domain of this customer.';
             }
         }
 
-        return $token ?? 'Order ' . $order . ' could not be read with the saved credentials (it may belong to another reseller account, or to the other mode). The customer can add the token on the SSL Certificates page.';
+        return $token ?? 'Order ' . $order . ' could not be read with the saved credentials (it may belong to another reseller account, or to the other mode). The customer can add the token on the AutoInstall SSL page.';
     }
 
     /** A token as the certificate service gives it, in either of its two forms */
@@ -345,7 +350,7 @@ final class OldPlugin
     /** @return array{status:int,body:string} */
     private static function get(string $url, string $header): array
     {
-        $answer = (new CurlTransport())->send('GET', $url, ['Accept: application/json', 'Authorization: ' . $header, 'User-Agent: sslautomation-directadmin/' . Plugin::version()], null, 30);
+        $answer = (new CurlTransport())->send('GET', $url, ['Accept: application/json', 'Authorization: ' . $header, 'User-Agent: autoinstallssl-directadmin/' . Plugin::version()], null, 30);
 
         return ['status' => $answer->status, 'body' => $answer->body];
     }

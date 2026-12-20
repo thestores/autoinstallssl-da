@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 /**
- * DirectAdmin administrator side (Extra Features → SSL Certificates). Runs as root (plugin.conf admin_run_as),
+ * DirectAdmin administrator side (Extra Features → AutoInstall SSL). Runs as root (plugin.conf admin_run_as),
  * because it reads the overview the scheduler keeps and writes the server-wide settings.
  */
 
@@ -27,11 +27,11 @@ try {
     [$method, $query, $post] = Plugin::request();
     $content = (new AdminApp($guard, $view, (string)getenv('USERNAME')))->handle($method, $query, $post);
 } catch (Throwable $e) {
-    error_log('sslautomation admin: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    error_log('autoinstallssl admin: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
     $content = $view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The page could not be shown.', 'code' => 'ADMIN']);
 }
 ?>
 <style><?= (string)@file_get_contents($core . '/assets/sslplugin.css') ?>
 .sp{max-width:1200px;margin:0 auto;padding:8px 4px;text-align:left}
 </style>
-<div class="sp"><?= $content ?></div>
+<div class="sp"><?= \SslPlugin\Branding\Product::banner($core . '/assets', 'directadmin') ?><?= $content ?></div>

@@ -214,10 +214,10 @@ final class UserPage
         $accent = $this->config->accentColour();
 
         return "<!DOCTYPE html>\n<html lang=\"" . View::e(\SslPlugin\I18n\Lang::code()) . "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            . '<title>' . View::e(\SslPlugin\I18n\Lang::t('SSL Certificates')) . '</title><style>' . (string)@file_get_contents($this->core . '/assets/sslplugin.css')
+            . '<title>' . View::e(\SslPlugin\Branding\Product::NAME) . '</title><style>' . (string)@file_get_contents($this->core . '/assets/sslplugin.css')
             . "\nbody{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.sp{max-width:1100px;margin:0 auto;padding:16px}</style></head><body>"
             . '<div class="sp"' . ($accent !== '' ? ' style="--sp-accent:' . View::e($accent) . '"' : '') . '>'
-            . '<p class="sp-small"><a href="' . View::e(self::PAGE) . '">&larr; ' . View::e(\SslPlugin\I18n\Lang::t('Back to SSL Certificates')) . '</a></p>'
+            . '<p class="sp-small"><a href="' . View::e(self::PAGE) . '">&larr; ' . View::e(\SslPlugin\I18n\Lang::t('Back to {product}', ['product' => \SslPlugin\Branding\Product::NAME])) . '</a></p>'
             . self::pointDownloads($content) . '</div></body></html>';
     }
 }

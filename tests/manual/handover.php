@@ -20,7 +20,7 @@ if (getenv('SSLPLUGIN_DA_API') === false) {
     exit(proc_close($p));
 }
 
-require '/usr/local/directadmin/plugins/sslautomation/core/src/Autoload.php';
+require '/usr/local/directadmin/plugins/autoinstallssl/core/src/Autoload.php';
 
 use SslPlugin\DirectAdmin\Api;
 use SslPlugin\DirectAdmin\Panel;

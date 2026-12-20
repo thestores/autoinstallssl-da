@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// package.js - the release package: dist/<version>/sslautomation.tar.gz (DirectAdmin's plugin manager takes .tar.gz
+// package.js - the release package: dist/<version>/autoinstallssl.tar.gz (DirectAdmin's plugin manager takes .tar.gz
 // and names the plugin's folder after the file, so the file name carries no version: the folder does)
 //
 // Runs tools/build.sh and packs dist/build with fixed times, root owner and Unix modes (pages, hooks and
@@ -21,7 +21,7 @@ if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim())
 execFileSync('bash', ['tools/build.sh'], { stdio: 'inherit' });
 const version = /^version=(.+)$/m.exec(fs.readFileSync('plugin.conf', 'utf8'))[1].trim();
 fs.mkdirSync(`dist/${version}`, { recursive: true });
-const out = `dist/${version}/sslautomation.tar.gz`;
+const out = `dist/${version}/autoinstallssl.tar.gz`;
 const EXEC = /^(user|reseller|admin)\/[^/]+\.(html|raw)$|^(hooks|scripts)\/[^/]+\.sh$/;
 const MTIME = 1767225600; // 2026-01-01 00:00 UTC
 

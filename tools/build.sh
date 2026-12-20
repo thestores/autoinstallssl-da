@@ -33,5 +33,8 @@ for own in locales/*.php; do
   fi
 done
 echo "$CORE_REF" > "$OUT/core/CORE_REF"
+# the list of the package's files: scripts/install.sh removes whatever else lies in the plugin's folder (the files of
+# AutoInstall SSL 2.0, which had the same ID, or of a former version)
+(cd "$OUT" && { find . -type f | sed 's|^\./||'; echo files.list; } | LC_ALL=C sort -u > files.list)
 
 echo "built $(grep -o '^version=.*' plugin.conf | cut -d= -f2) with core $(cat "$OUT/core/VERSION") @ $CORE_REF"

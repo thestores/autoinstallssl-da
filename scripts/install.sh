@@ -2,27 +2,55 @@
 # Run by DirectAdmin (as root) when the plugin is installed or updated: owners, modes, data folder, cron entry.
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 cd "$DIR" || exit 1
-# DirectAdmin names the plugin's folder after the uploaded file: the package has to be uploaded as sslautomation.tar.gz
-if [ "$(basename "$DIR")" != sslautomation ]; then
-  echo "Please upload the package as sslautomation.tar.gz (it was installed as $(basename "$DIR")). Remove this entry and install again."
+# DirectAdmin names the plugin's folder after the uploaded file: the package has to be uploaded as autoinstallssl.tar.gz
+if [ "$(basename "$DIR")" != autoinstallssl ]; then
+  echo "Please upload the package as autoinstallssl.tar.gz (it was installed as $(basename "$DIR")). Remove this entry and install again."
   exit 1
 fi
 
-# The plugin's ID was sslplugin up to 0.15.x (Q-04: now sslautomation, like on cPanel and Plesk). An installed
-# sslplugin is taken over once: its settings, API credentials, logo and run history move here, its background job
-# and sudo rule go, and its folder is removed (so its hooks stop and DirectAdmin drops the old entry). The customers'
-# certificate lists and keys (~/.sslplugin) stay where they are and work with both.
-OLD=/usr/local/directadmin/plugins/sslplugin
-if [ -d "$OLD" ] && [ "$OLD" != "$DIR" ] && [ -f "$OLD/plugin.conf" ]; then
-  if [ -d "$OLD/data" ] && [ ! -f data/config.json ]; then
-    mkdir -p data
-    cp -a "$OLD/data/." data/
-    rm -f data/scheduler.lock
-  fi
-  rm -f /etc/cron.d/sslplugin /etc/sudoers.d/sslplugin
-  rm -rf /var/lib/sslplugin-update "$OLD"
-  echo "The earlier entry of this plugin (sslplugin) was replaced: its settings were taken over and it was removed."
+# AutoInstall SSL 2.0 had the same ID, so this version is installed in its place (DirectAdmin unpacks the package over
+# 2.0's folder). 2.0 left its folders writable by every user of the server, so nothing found there is trusted: the
+# folders are closed first, a data folder that is not root's own goes (2.0 had none), and of 2.0 only its mode
+# setting (admin/config.json: live or test, read as text by the page that moves its orders) is kept. Only 2.0 has
+# that file, so this happens once.
+find . -type d ! -path './data' ! -path './data/*' -exec chmod 0755 {} \;
+if [ -L data ] || { [ -e data ] && [ "$(stat -c %u data 2>/dev/null)" != 0 ]; }; then
+  rm -rf data
 fi
+if [ -e admin/config.json ] || [ -L admin/config.json ] || [ -e user/validatetoken.html ]; then
+  mkdir -p data/earlier-2.0
+  chmod 0700 data/earlier-2.0
+  if [ -f admin/config.json ] && [ ! -L admin/config.json ]; then
+    head -c 1024 admin/config.json > data/earlier-2.0/config.json
+  fi
+  echo "AutoInstall SSL 2.0 was replaced by this version. Its orders can be moved on the administrator page."
+fi
+# Every file that is not part of this package goes (2.0's pages, or files a former version of this plugin had):
+# nothing of them may stay reachable. files.list is written by the build; data/ is the plugin's own and stays.
+if [ -s files.list ]; then
+  find . -path ./data -prune -o \( -type f -o -type l \) -print | sed 's|^\./||' | while IFS= read -r f; do
+    grep -qxF -- "$f" files.list || rm -f -- "$f"
+  done
+  find . -depth -mindepth 1 -type d -empty ! -path './data' ! -path './data/*' -exec rmdir {} \; 2>/dev/null
+fi
+
+# The plugin's ID was sslplugin up to 0.15.x and sslautomation up to 0.17.x. An installed entry under one of those
+# IDs is taken over once: its settings, API credentials, logo and run history move here, its background job
+# and sudo rule go, and its folder is removed (so its hooks stop and DirectAdmin drops the old entry). The customers'
+# certificate lists and keys (~/.sslplugin) stay where they are and work with every ID.
+for ID in sslautomation sslplugin; do
+  OLD=/usr/local/directadmin/plugins/$ID
+  if [ -d "$OLD" ] && [ "$OLD" != "$DIR" ] && [ -f "$OLD/plugin.conf" ]; then
+    if [ -d "$OLD/data" ] && [ ! -f data/config.json ]; then
+      mkdir -p data
+      cp -a "$OLD/data/." data/
+      rm -f data/scheduler.lock
+    fi
+    rm -f "/etc/cron.d/$ID" "/etc/sudoers.d/$ID"
+    rm -rf "/var/lib/$ID-update" "$OLD"
+    echo "The earlier entry of this plugin ($ID) was replaced: its settings were taken over and it was removed."
+  fi
+done
 
 chown -R diradmin:diradmin "$DIR"
 find "$DIR" -type d -exec chmod 0755 {} \;
@@ -39,7 +67,7 @@ chmod 0711 data/resellers
 # the TSS relay's own records and the reseller API credentials (credentials.json): root only
 mkdir -p data/relay
 chmod 0700 data/relay
-find data -type f ! -name config.json ! -name 'logo-*' ! -name hostname.json -exec chmod 0600 {} \;
+find data -type f ! -path 'data/config.json' ! -name 'logo-*' ! -name hostname.json -exec chmod 0600 {} \;
 for f in data/resellers/*.json; do
   [ -f "$f" ] || continue
   r=$(basename "$f" .json)
@@ -52,27 +80,27 @@ chmod 0644 data/config.json
 # the background job: every ten minutes, plus a daily look whether the websites still exist, plus a daily look
 # for a new signed version (at a time of its own on each server, so the update server is not asked all at once)
 UM=$(awk 'BEGIN { srand(); print int(rand() * 60) }'); UH=$(awk 'BEGIN { srand(); print int(rand() * 6) + 1 }')
-cat > /etc/cron.d/sslautomation <<CRON
-# SSL Certificates plugin for DirectAdmin: background runs (as each user, started by root)
+cat > /etc/cron.d/autoinstallssl <<CRON
+# AutoInstall SSL for DirectAdmin: background runs (as each user, started by root)
 */10 * * * * root /usr/local/bin/php -n $DIR/bin/scheduler.php >/dev/null 2>&1
 37 4 * * * root /usr/local/bin/php -n $DIR/bin/scheduler.php --sites >/dev/null 2>&1
 $UM $UH * * * root /usr/local/bin/php -n $DIR/bin/update.php check --auto >/dev/null 2>&1
 CRON
-chmod 0644 /etc/cron.d/sslautomation
+chmod 0644 /etc/cron.d/autoinstallssl
 
 # the TSS relay (DA-26): every user may run exactly this one command as root, nothing else; the relay takes the user
 # from sudo and checks each request (see bin/relay.php). Put in place only when visudo accepts it.
 if [ -x /usr/bin/sudo ] && [ -d /etc/sudoers.d ]; then
   RULE=$(mktemp)
   cat > "$RULE" <<SUDO
-# SSL Certificates plugin for DirectAdmin: users' pages and background runs hand calls for TheSSLStore tokens to the
+# AutoInstall SSL for DirectAdmin: users' pages and background runs hand calls for TheSSLStore tokens to the
 # root relay, which holds the hosting provider's API credentials. Exactly this command, without other arguments.
-Cmnd_Alias SSLAUTOMATION_RELAY = /usr/local/bin/php -n /usr/local/directadmin/plugins/sslautomation/bin/relay.php
-Defaults!SSLAUTOMATION_RELAY !requiretty
-ALL ALL=(root) NOPASSWD: SSLAUTOMATION_RELAY
+Cmnd_Alias AUTOINSTALLSSL_RELAY = /usr/local/bin/php -n /usr/local/directadmin/plugins/autoinstallssl/bin/relay.php
+Defaults!AUTOINSTALLSSL_RELAY !requiretty
+ALL ALL=(root) NOPASSWD: AUTOINSTALLSSL_RELAY
 SUDO
   if visudo -cqf "$RULE" >/dev/null 2>&1; then
-    install -m 0440 -o root -g root "$RULE" /etc/sudoers.d/sslautomation
+    install -m 0440 -o root -g root "$RULE" /etc/sudoers.d/autoinstallssl
   else
     echo "WARNING: the sudo rule for TheSSLStore tokens was not accepted by visudo; those tokens will not work."
   fi

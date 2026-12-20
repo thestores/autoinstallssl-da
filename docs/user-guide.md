@@ -1,4 +1,4 @@
-# SSL Certificates: user guide
+# AutoInstall SSL: user guide
 
 Your hosting panel installs the SSL certificate you bought (https) and keeps it up to date. All you need is the
 **token** you got with your order.
@@ -8,7 +8,7 @@ any other language shows English.
 
 ## Add a certificate
 
-1. In DirectAdmin open **Extra Features → SSL Certificates** and click **+ Add certificate**.
+1. In DirectAdmin open **Extra Features → AutoInstall SSL** and click **+ Add certificate**.
 2. Paste your token and click **Check token**, then **Continue**.
 3. **Choose what to protect:**
    - **Domain:** one of your domains, subdomains or domain pointers. On a single-domain certificate the `www.`
@@ -79,7 +79,7 @@ private key made there), the page shows **Needs your decision**. Your website ke
 ## ACME subscription
 
 If you bought an ACME subscription (for example Sectigo DV through ACME) instead of a single certificate, open
-*SSL Certificates → ACME subscription* and paste what your certificate seller shows for it: the ACME server address,
+*AutoInstall SSL → ACME subscription* and paste what your certificate seller shows for it: the ACME server address,
 the EAB key ID and the EAB HMAC key. The first time, the certificate authority's terms are shown; tick that you accept
 them and connect again.
 

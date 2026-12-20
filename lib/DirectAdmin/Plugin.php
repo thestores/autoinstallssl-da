@@ -9,7 +9,7 @@ use SslPlugin\Panel\PanelName;
 /**
  * Where the plugin lives in DirectAdmin and what it tells the shared core about the panel.
  *
- *   /usr/local/directadmin/plugins/sslautomation/
+ *   /usr/local/directadmin/plugins/autoinstallssl/
  *     plugin.conf          DirectAdmin's plugin entry (version)
  *     user/ admin/         the pages (run as the user / as root)
  *     bin/                 scheduler (root, cron) and job (as each user)
@@ -20,7 +20,7 @@ use SslPlugin\Panel\PanelName;
  */
 final class Plugin
 {
-    public const ID      = 'sslautomation';
+    public const ID      = 'autoinstallssl';
     public const DIR     = '/usr/local/directadmin/plugins/' . self::ID;
     public const DATA    = self::DIR . '/data';
     public const CONFIG  = self::DATA . '/config.json';
