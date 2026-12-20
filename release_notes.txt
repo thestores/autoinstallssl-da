@@ -1,3 +1,16 @@
+4.0.1 (2026-12-20)
+- Dark skin: the plugin's pages take dark colours when DirectAdmin's Evolution skin is in dark mode (all three
+  levels). A hosting provider's own logo gets a light plate there.
+- Activity: the same warning or error is written once in six hours instead of at every background run (for example
+  "No API credentials are saved for this server" every ten minutes).
+- Coming from 2.0 that was set to test mode: this version starts in test mode too, so 2.0's test orders can be moved
+  right away.
+- The package can be downloaded from the releases of https://github.com/thestores/autoinstallssl-da; the
+  administrator guide gives the commands for updating a server that has 2.0.
+- Administrator and reseller overview: the column "Last checked" is now "Order last read", with a note on how often
+  orders are read (it is not the time of the last background run).
+- After an install through DirectAdmin's plugin manager API the plugin is marked as installed.
+
 4.0.0 (2026-12-20)
 AutoInstall SSL for DirectAdmin 4.0.0 is the version after 2.0: the same name and plugin ID, written anew. It takes
 the place of 2.0 on the server; 2.0 is not continued.
