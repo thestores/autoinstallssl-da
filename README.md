@@ -1,7 +1,8 @@
 # AutoInstall SSL for DirectAdmin (plugin ID: autoinstallssl)
 
 One DirectAdmin plugin for TheSSLStore and GoGetSSL certificate tokens, talking only to the GGS Gateway.
-Plan and tracker: see the "Unified DirectAdmin plugin" plan document and tracker sheet.
+Version 4.0.0 continues AutoInstall SSL 2.0 for DirectAdmin under the same name and ID: new code, the next version.
+Repository: https://github.com/thestores/autoinstallssl-da
 Guides: [administrator](docs/admin-guide.md), [user](docs/user-guide.md); changes: [release_notes.txt](release_notes.txt).
 
 ## Layout
