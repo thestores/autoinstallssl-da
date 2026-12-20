@@ -1,3 +1,13 @@
+0.17.1 (2026-12-20)
+Development version: not for production servers, not public.
+
+- ACME subscription: a domain DirectAdmin does not answer for no longer stops the others, and what was already
+  changed is remembered, so removing the subscription later still puts every domain's earlier settings back.
+- Removing the subscription (or leaving a domain out) also puts back whether DirectAdmin's own ACME was on or off
+  for the domain.
+- A domain whose earlier settings could not be written back keeps them on record; the background run tries again.
+- The ACME page shows a domain DirectAdmin did not answer for as a row with a note, instead of failing.
+
 0.17.0 (2026-12-19)
 Development version: not for production servers, not public.
 
