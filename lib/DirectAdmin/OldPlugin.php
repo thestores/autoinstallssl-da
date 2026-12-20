@@ -140,11 +140,14 @@ final class OldPlugin
         string $resultsFile = self::RESULTS,
         ?\Closure $adopt = null,
         ?\Closure $send = null,
+        ?array $zones = null,
     ): array {
         $done   = [];
         $tokens = [];
+        $zones  = $zones ?? self::zones($user);
         foreach (array_slice(array_unique($orders), 0, self::PER_USER) as $order) {
-            $token = self::fetchToken((string)$order, $mode, $credentialsFile, $send);
+            // the ownership check happens here, as root: a token that is not the customer's never leaves root
+            $token = self::fetchToken((string)$order, $mode, $credentialsFile, $send, $zones);
             if ($token instanceof Token) {
                 $tokens[(string)$order] = $token->value();
             } else {
@@ -169,12 +172,16 @@ final class OldPlugin
     }
 
     /**
-     * The token of an order, read from the order by its number with the reseller API credentials.
+     * The token of an order, read from the order by its number with the reseller API credentials, and given only when
+     * all the order's names are within $zones (the customer's domains): the order number comes from a file in the
+     * customer's own home, so it may name someone else's order. An issued order lists no names of its own; they are
+     * read from its certificate.
      *
      * @param ?\Closure(string,string):array{status:int,body:string} $send
-     * @return Token|string the token, or why it could not be read
+     * @param list<string> $zones
+     * @return Token|string the token, or why it is not given
      */
-    public static function fetchToken(string $order, string $mode, string $credentialsFile = Plugin::CREDENTIALS, ?\Closure $send = null): Token|string
+    public static function fetchToken(string $order, string $mode, string $credentialsFile, ?\Closure $send, array $zones): Token|string
     {
         $order = self::orderNumber($order);
         if ($order === '') {
@@ -196,6 +203,23 @@ final class OldPlugin
         $data  = $answer['status'] === 200 ? json_decode($answer['body'], true) : null;
         $item  = is_array($data) && is_array($data['items'][0] ?? null) ? $data['items'][0] : [];
         $token = (string)($item['id'] ?? '') === $order ? self::token((string)($item['token'] ?? '')) : null;
+        if ($token !== null) {
+            $names = array_values(array_filter(array_map(static fn ($d): string => is_array($d) ? strtolower((string)($d['name'] ?? '')) : '', (array)($item['domains'] ?? []))));
+            if ($names === []) {
+                try {
+                    $files = $send !== null ? $send($url . '/files', $header) : self::get($url . '/files', $header);
+                    $names = $files['status'] === 200 ? self::certNames((array)json_decode($files['body'], true)) : [];
+                } catch (TransportException $e) {
+                    return 'The certificate service did not answer when the order was read. Please try again later.';
+                }
+            }
+            if ($names === []) {
+                return 'Not moved: the order has no domain names yet, so it cannot be matched to this customer. The customer can add the token on the SSL Certificates page.';
+            }
+            if (!self::namesWithin($names, $zones)) {
+                return 'Not moved: the order is for ' . implode(', ', array_slice($names, 0, 3)) . ', which is not a domain of this customer.';
+            }
+        }
 
         return $token ?? 'Order ' . $order . ' could not be read with the saved credentials (it may belong to another reseller account, or to the other mode). The customer can add the token on the SSL Certificates page.';
     }

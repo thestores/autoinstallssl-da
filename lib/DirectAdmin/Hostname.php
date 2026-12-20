@@ -203,8 +203,20 @@ final class Hostname
                 throw new \RuntimeException($dir . ' could not be created.');
             }
         }
-        @chmod($known, 0755);
-        if (!@chown(self::FOLDER, (int)$account['uid']) || !@chgrp(self::FOLDER, (int)$account['gid']) || !@chmod(self::FOLDER, 0755)) {
+        // root gives the last folder away: only safe while nobody else can swap it for a link in between, so the
+        // folders above it must be root's and writable by root alone
+        clearstatcache();
+        if (!is_link($known) && @fileowner($known) === 0) {
+            @chmod($known, 0755);
+        }
+        clearstatcache();
+        foreach ([self::ROOT, $known] as $dir) {
+            $stat = @lstat($dir);
+            if (!is_array($stat) || ($stat['mode'] & 0170000) !== 0040000 || $stat['uid'] !== 0 || ($stat['mode'] & 0022) !== 0) {
+                throw new \RuntimeException($dir . ' must belong to root and be writable by root alone; it was left as it is.');
+            }
+        }
+        if (!@lchown(self::FOLDER, (int)$account['uid']) || !@lchgrp(self::FOLDER, (int)$account['gid']) || is_link(self::FOLDER) || !@chmod(self::FOLDER, 0755)) {
             throw new \RuntimeException(self::FOLDER . ' could not be given to ' . $user . '.');
         }
     }
