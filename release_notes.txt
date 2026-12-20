@@ -1,3 +1,11 @@
+0.17.5 (2026-12-20)
+Development version: not for production servers, not public.
+
+- Fix: the search for a certificate's private key stopped after 60 keys, counted together over the plugin's own keys,
+  the keys AutoInstall SSL 2.0 left behind and the domains' certificates. A customer with more keys than that (many
+  orders and reissues) could get "issued somewhere else" for a certificate whose key was on the server. Every key
+  file is compared now; only the questions to DirectAdmin (one per domain) keep a limit.
+
 0.17.4 (2026-12-20)
 Development version: not for production servers, not public.
 
