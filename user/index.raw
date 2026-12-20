@@ -32,7 +32,7 @@ try {
     $html = $page->document($page->app()->handle($page->method, $page->query, $page->post));
 } catch (Throwable $e) {
     error_log('sslautomation: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
-    $html = $page->document($page->view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The file could not be made.', 'code' => 'PAGE']));
+    $html = $page->document($page->view->render('cpanel/problem', ['title' => \SslPlugin\I18n\Lang::t('Something went wrong'), 'text' => \SslPlugin\I18n\Lang::t('The file could not be made.'), 'code' => 'PAGE']));
 }
 $head('text/html; charset=utf-8', strlen($html), ["Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; frame-ancestors 'self'"]);
 echo $html;
