@@ -19,21 +19,34 @@ customer, installs the certificate, replaces it when it is reissued or renewed, 
 
 ## Install
 
-1. Download the package: `https://ggssl.com/cdn/releases/directadmin-unified/<version>/autoinstallssl.tar.gz`.
+1. Download the package `autoinstallssl.tar.gz` from the releases of
+   <https://github.com/thestores/autoinstallssl-da> (the newest one:
+   `https://github.com/thestores/autoinstallssl-da/releases/latest/download/autoinstallssl.tar.gz`).
 2. In DirectAdmin at administrator level open **Plugin Manager → Add plugin** and upload the file.
    The file **must be named `autoinstallssl.tar.gz`**: DirectAdmin names the plugin's folder after the file, and the
    plugin refuses to install under any other name.
 3. Make sure the plugin is **active**.
 
-**AutoInstall SSL 2.0 on the server.** This version has the same ID (`autoinstallssl`) and takes the place of 2.0.
-DirectAdmin's Plugin Manager does not accept an upload over an installed plugin with the same ID, so use one of:
+### Updating from AutoInstall SSL 2.0
 
-- *In DirectAdmin:* delete AutoInstall SSL 2.0 in the Plugin Manager, then add `autoinstallssl.tar.gz`. The keys 2.0
-  left in the customers' home folders stay, so its unfinished orders can still be moved (see *Moving from
-  AutoInstall SSL 2.0*).
-- *From the shell, as root:* `tar -xzf autoinstallssl.tar.gz -C /usr/local/directadmin/plugins/autoinstallssl && sh
-  /usr/local/directadmin/plugins/autoinstallssl/scripts/update.sh`. The install removes every file of 2.0, closes its
-  folders (2.0 left them writable by every user) and keeps its mode setting (live or test) for the move page.
+Version 4 is the next version of AutoInstall SSL 2.0: the same name and ID (`autoinstallssl`). DirectAdmin's Plugin
+Manager does not accept an upload over an installed plugin, so the update is done by putting the new files on the
+server. As root:
+
+    cd /root
+    wget https://github.com/thestores/autoinstallssl-da/releases/latest/download/autoinstallssl.tar.gz
+    tar -xzf autoinstallssl.tar.gz -C /usr/local/directadmin/plugins/autoinstallssl
+    sh /usr/local/directadmin/plugins/autoinstallssl/scripts/update.sh
+
+The last command removes every file of 2.0, closes its folders (2.0 left them writable by every user of the server),
+keeps its mode (live or test) and sets up the background job. Nothing on any website changes. Then open the plugin at
+administrator level and continue with *Moving from AutoInstall SSL 2.0* below.
+
+Without shell access: delete AutoInstall SSL 2.0 in the Plugin Manager, then add `autoinstallssl.tar.gz` as in
+*Install*. The keys 2.0 left in the customers' home folders stay, so its unfinished orders can still be moved; only
+2.0's mode setting is lost (set it again in Settings).
+
+Later versions arrive by themselves: see *Updates*.
 
 **A development version on the server.** Up to 0.15.x the plugin was installed as `sslplugin`, up to 0.17.x as
 `sslautomation`. Installing `autoinstallssl.tar.gz` on such a server takes it over by itself: settings, TheSSLStore

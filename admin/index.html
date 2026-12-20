@@ -31,6 +31,7 @@ try {
     $content = $view->render('cpanel/problem', ['title' => 'Something went wrong', 'text' => 'The page could not be shown.', 'code' => 'ADMIN']);
 }
 ?>
+<?= \SslPlugin\DirectAdmin\Skin::dark() ?>
 <style><?= (string)@file_get_contents($core . '/assets/sslplugin.css') ?>
 .sp{max-width:1200px;margin:0 auto;padding:8px 4px;text-align:left}
 </style>

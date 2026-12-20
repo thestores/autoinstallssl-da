@@ -73,7 +73,15 @@ for f in data/resellers/*.json; do
   r=$(basename "$f" .json)
   case "$r" in ''|*[!a-z0-9]*) rm -f "$f" ;; *) id -u "$r" >/dev/null 2>&1 && chown "$r" "$f" || rm -f "$f" ;; esac
 done
-[ -f data/config.json ] || printf '{"environment":"production"}\n' > data/config.json
+# first install: live orders, or test orders when AutoInstall SSL 2.0 was set to its test mode (its orders are there)
+if [ ! -f data/config.json ]; then
+  if grep -qiE '"apiMode"[[:space:]]*:[[:space:]]*"TEST"' data/earlier-2.0/config.json 2>/dev/null; then
+    printf '{"environment":"sandbox"}\n' > data/config.json
+    echo "AutoInstall SSL 2.0 was in test mode, so this version starts in test mode too (Settings)."
+  else
+    printf '{"environment":"production"}\n' > data/config.json
+  fi
+fi
 chown root:root data/config.json
 chmod 0644 data/config.json
 
@@ -114,5 +122,7 @@ DAV=$(/usr/local/directadmin/directadmin version 2>/dev/null | awk '{print $2; e
 if [ -n "$DAV" ] && [ "$(printf '%s\n%s\n' "$DAV" 1.712 | sort -t. -k1,1n -k2,2n | head -n1)" != 1.712 ]; then
   echo "WARNING: DirectAdmin $DAV is older than 1.712, which this plugin needs. Please update DirectAdmin."
 fi
+# the package says installed=no; DirectAdmin's plugin manager API leaves it so after a successful install
+sed -i 's/^installed=no$/installed=yes/' "$DIR/plugin.conf"
 echo "Plugin Installed!"
 exit 0
