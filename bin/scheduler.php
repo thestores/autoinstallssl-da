@@ -34,6 +34,14 @@ require dirname(__DIR__) . '/core/src/Autoload.php';
 Plugin::boot();
 
 const SP_TIMEOUT = 300;
+/**
+ * One run (cron every 10 minutes) starts no new job after this many seconds and stops a job still running at the
+ * end, so the next run is not shut out by the lock. Users take turns: whoever started longest ago goes first (a user
+ * not reached in one run goes first in the next), so jobs that hang (a customer can make their own job wait) delay
+ * nobody else by more than one run.
+ */
+const SP_CYCLE = 480;
+const SP_TURNS = 'turns.json';
 
 $now   = in_array('--now', $argv, true);
 $sites = in_array('--sites', $argv, true);
@@ -97,7 +105,15 @@ if ($gone !== '' && !is_file(Plugin::USERS . '/' . $gone . '/user.conf')) {
 }
 $jobs = $gone === '' || $only !== '';
 
-foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
+$turnsFile = Plugin::DATA . '/' . SP_TURNS;
+$turns     = is_file($turnsFile) && !is_link($turnsFile) ? json_decode((string)@file_get_contents($turnsFile), true) : null;
+$turns     = is_array($turns) ? $turns : [];
+$files     = $jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [];
+usort($files, static fn (string $a, string $b): int => [(int)($turns[basename(dirname($a))] ?? 0), $a] <=> [(int)($turns[basename(dirname($b))] ?? 0), $b]);
+$cycleEnd = microtime(true) + SP_CYCLE;
+$cutShort = 0;
+
+foreach ($files as $file) {
     $user = basename(dirname($file));
     if (!Api::validUser($user) || ($only !== '' && $user !== $only)) {
         continue;
@@ -107,6 +123,10 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
         continue;
     }
     $seen[$user] = true;
+    if ($only === '' && microtime(true) >= $cycleEnd) {
+        $cutShort++; // first in line next run
+        continue;
+    }
     // nothing of this plugin in the home folder: nothing to do (is_dir only looks, it opens nothing)
     if (!is_dir($account['dir'] . '/.sslplugin')) {
         continue;
@@ -150,7 +170,14 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
     stream_set_blocking($pipes[2], false);
     $out      = '';
     $err      = '';
+    $started  = time();
     $deadline = microtime(true) + SP_TIMEOUT;
+    $atCycle     = false;
+    $leftForNext = false;
+    if ($only === '' && $cycleEnd < $deadline) {
+        $deadline = $cycleEnd;
+        $atCycle  = true;
+    }
     while (true) {
         $out .= (string)stream_get_contents($pipes[1]);
         $err .= (string)stream_get_contents($pipes[2], 4096);
@@ -166,6 +193,13 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
         if (microtime(true) >= $deadline) {
             proc_terminate($process, 9);
             $out = '';
+            if ($atCycle && microtime(true) < $started + SP_TIMEOUT) {
+                // stopped by the end of the run, not by its own limit; it had its turn (a job that hangs would
+                // otherwise stay first and hold up the others every run), the users not reached go first next time
+                Plugin::log('user ' . $user . ': stopped at the end of this run, runs again in a later one');
+                $leftForNext = true;
+                break;
+            }
             Plugin::log('user ' . $user . ': the job took too long and was stopped', 'error');
             break;
         }
@@ -174,6 +208,10 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
     fclose($pipes[1]);
     fclose($pipes[2]);
     proc_close($process);
+    $turns[$user] = $started;
+    if ($leftForNext) {
+        continue;
+    }
 
     $report = json_decode($out, true);
     if (!is_array($report)) {
@@ -198,6 +236,17 @@ foreach ($jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [] as $file) {
 
 if ($only === '' && $jobs) {
     $accounts = array_intersect_key($accounts, $seen);
+    $turns    = array_intersect_key($turns, $seen);
+    if ($cutShort > 0) {
+        Plugin::log('scheduler: ' . $cutShort . ' user(s) left for the next run (this one reached ' . SP_CYCLE . ' s)');
+    }
+}
+if ($jobs) {
+    $temp = $turnsFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($temp, (string)json_encode($turns)) !== false) {
+        @chmod($temp, 0600);
+        @rename($temp, $turnsFile) || @unlink($temp);
+    }
 }
 ksort($accounts);
 Index::write($accounts, Plugin::INDEX);
