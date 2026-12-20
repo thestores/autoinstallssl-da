@@ -1,3 +1,14 @@
+0.17.3 (2026-12-20)
+Development version: not for production servers, not public.
+
+- Security: the ownership check of 0.17.2 (move from AutoInstall SSL 2.0) now runs as root, before an order's token
+  goes anywhere. In 0.17.2 the token of a refused order was briefly written into the customer's own files before
+  the check removed it again, so a customer watching those files could still copy it. A refused order's token now
+  never leaves root; the check in the customer's own run stays as a second line.
+- Security hardening: the server certificate's proof folder is given to the chosen admin account only while the
+  folders above it belong to root and only root can write them (otherwise the run stops with a message), and the
+  owner change no longer follows a link.
+
 0.17.2 (2026-12-20)
 Development version: not for production servers, not public.
 
