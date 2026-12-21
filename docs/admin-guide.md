@@ -5,8 +5,6 @@ websites by themselves. A customer buys a certificate from you or from us, gets 
 **AutoInstall SSL** in DirectAdmin. From then on, the plugin does the rest: it proves that the domain belongs to the
 customer, installs the certificate, replaces it when it is reissued or renewed, and sends alerts.
 
-> Development version (0.x): not for production servers yet.
-
 ## Requirements
 
 - DirectAdmin 1.712 or later with the Evolution skin (tested on 1.716 and 1.717). 1.711 brought ACME settings with EAB keys per domain and 1.712 the hook that reports certificate changes; the install warns and the overview says so on an older version.
