@@ -1,3 +1,22 @@
+4.1.3 (2026-12-21)
+
+- Shared core 4.1.1 with the fixes of its pre-release review (368 tests). For DirectAdmin this brings:
+- A certificate with an unexpected error no longer stops the background run for the other certificates of the
+  account; the error is written to the activity list.
+- A validation file or DNS record is placed automatically only in the forms certificate authorities use (a short
+  .txt file; a record on a name starting with "_" or a TXT on the name itself). Anything else is shown to place by
+  hand.
+- Sending the order form again after an unconfirmed order first checks whether that order was placed, so its key is
+  never lost; the key of an order or replacement given up without a clear answer is kept for a week.
+- An answer with a status word the plugin does not know no longer resets the waiting time or the switch from DNS to
+  e-mail validation.
+- A website the first install failed on, which still has the certificate it had before, is tried again on the daily
+  look instead of being taken for the owner's own choice.
+- Validation files and DNS records the plugin could not take away are tried again later (for a week), and a
+  validation file the certificate authority replaced with a new one is removed.
+- Smaller fixes: an entry that is in use says so instead of "the page was open for too long"; a download with a
+  token that can no longer be read shows a clear reason; long e-mail subjects in other scripts are encoded properly.
+
 4.1.2 (2026-12-21)
 
 - DirectAdmin's events (a certificate saved, a domain, subdomain or pointer removed, a user restored) are now
