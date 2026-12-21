@@ -1,7 +1,32 @@
+4.1.2 (2026-12-21)
+
+- DirectAdmin's events (a certificate saved, a domain, subdomain or pointer removed, a user restored) are now
+  queued: many events at once give one background run for that user, never one run per event, and DirectAdmin's own
+  action is never held up by the plugin. A run that was stopped keeps what it was asked to look at.
+- A background run that takes too long is stopped together with everything it started.
+- Certificates are never given back to DirectAdmin's own certificates while DirectAdmin did not list every website
+  of the account (a website it left out once is no longer taken for removed), and never while the page installs
+  one at the same moment.
+- The page and the background run no longer overwrite each other's changes to the plugin's own records (skip
+  list, ACME subscription settings, moved 2.0 orders, update state).
+- ACME subscription: the background run compares the settings with DirectAdmin only when something changed or once
+  an hour, and reads each domain's certificate at most hourly (the page shows them fresh).
+- Validation: a validation file is always a short .txt file; DNS validation never writes a CNAME on a website's own
+  name nor a TXT record that reads as a mail policy (SPF, DMARC, DKIM).
+- Server certificate: DirectAdmin's own ACME is switched off before the certificate is installed and switched back
+  on when the install fails.
+- Updating: waits for a running background run, and the copy kept for going back no longer includes the settings
+  and API credentials. Installing never removes or hands over the plugin's settings folder.
+- Moving orders from 2.0: "Move" for one user also moves at most a batch at a time.
+- Shared core 4.1.1-dev, unchanged (349 tests); 37 new tests of the DirectAdmin part.
+
+4.1.1 (2026-12-21)
+
 - The background job now runs every 5 minutes instead of every 10, so an order waiting for its certificate is
   looked at every 5 minutes and a new certificate is installed sooner. A certificate that is installed is still
   read once a day. The update changes the schedule by itself.
 - Shared core 4.1.1-dev (349 tests).
+
 4.1.0 (2026-12-21)
 
 - GoGetSSL tokens: the plugin now reads the product's rules of the order (validation type, whether a wildcard is
