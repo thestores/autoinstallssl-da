@@ -1,3 +1,7 @@
+- The background job now runs every 5 minutes instead of every 10, so an order waiting for its certificate is
+  looked at every 5 minutes and a new certificate is installed sooner. A certificate that is installed is still
+  read once a day. The update changes the schedule by itself.
+- Shared core 4.1.1-dev (349 tests).
 4.1.0 (2026-12-21)
 
 - GoGetSSL tokens: the plugin now reads the product's rules of the order (validation type, whether a wildcard is
