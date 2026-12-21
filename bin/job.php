@@ -118,7 +118,8 @@ try {
     $config = Config::load(Plugin::CONFIG);
     $files  = new AccountStore($home, ServerId::current());
     // every Gateway call goes into the account's activity list (?page=activity), like on the pages
-    $client = new Client(new CurlTransport(), $config->environment(), (new ActivityLog($files->directory()))->gateway(...), Plugin::broker());
+    $activity = new ActivityLog($files->directory());
+    $client = new Client(new CurlTransport(), $config->environment(), $activity->gateway(...), Plugin::broker());
     $panel  = new Panel($api, $home, $files->directory());
     $keys   = $panel->keys();
     $domains = $panel->domains();
@@ -132,6 +133,7 @@ try {
         new Reissuer($client, $files, $keys),
         new Alerts($files, new SendmailMailer($config->brandName(), '/usr/sbin/sendmail', (string)getenv('SSLPLUGIN_MAIL_FROM')), static fn (): string => $domains->contactEmail(), $config),
         $domains,
+        log: $activity, // a certificate the job could not handle is named in the activity list
     );
     // a certificate was saved on this slot (DirectAdmin's hook): the certificates of the plugin installed there are
     // compared with what the slot serves in this run, not only at the daily look
