@@ -1,3 +1,14 @@
+4.1.0 (2026-12-21)
+
+- GoGetSSL tokens: the plugin now reads the product's rules of the order (validation type, whether a wildcard is
+  allowed, the ways to prove the domain) with the token alone, as it already did for TheSSLStore tokens. The order
+  form offers only what the product allows. Certificates already on the list get the rules at their next check.
+- Certificate page: says when a name that was ordered is not in the installed certificate (the certificate
+  authority left it out), with what to do.
+- E-mail alert, once, when an order is cancelled before its certificate was installed.
+- A proof the customer chose on the page while the background job was running is no longer undone by that run.
+- Shared core 4.1.0-dev (349 tests).
+
 4.0.1 (2026-12-20)
 - Dark skin: the plugin's pages take dark colours when DirectAdmin's Evolution skin is in dark mode (all three
   levels). A hosting provider's own logo gets a light plate there.
