@@ -27,7 +27,7 @@ ends.
 **Requires:** DirectAdmin 1.712 or later · **Continues:** AutoInstall SSL 2.0 (installs over it; its orders are moved from the administrator page)
 
 ![The customer's certificate list in DirectAdmin](assets/user-certificates.jpg)
-*The customer's page in DirectAdmin: what needs attention first, then every certificate with its state.*
+*The customer's page in DirectAdmin: every certificate with its state and expiry date.*
 
 ## Documentation
 
