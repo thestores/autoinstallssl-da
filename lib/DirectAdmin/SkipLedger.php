@@ -11,61 +11,75 @@ namespace SslPlugin\DirectAdmin;
  * The skip list itself does not say who added an entry. This ledger lets the plugin give back only what it took:
  * a slot is handed back to DirectAdmin's own certificates only while the plugin's certificate is still the one in
  * place (see Handover).
+ *
+ * The page and the background job both install, so every change is made under the file's lock on what the file
+ * holds at that moment, never on what this process read earlier.
  */
 final class SkipLedger
 {
     /** @var array<string,string>|null slot => fingerprint */
     private ?array $rows = null;
 
-    public function __construct(private readonly string $file)
+    private readonly JsonFile $file;
+
+    public function __construct(string $file)
     {
+        $this->file = new JsonFile($file);
     }
 
     /** @return array<string,string> slot => fingerprint of the certificate the plugin installed there */
     public function all(): array
     {
-        if ($this->rows === null) {
-            $data       = is_file($this->file) ? json_decode((string)@file_get_contents($this->file), true) : null;
-            $this->rows = [];
-            foreach (is_array($data['slots'] ?? null) ? $data['slots'] : [] as $slot => $fingerprint) {
-                if (is_string($slot) && is_string($fingerprint) && $slot !== '') {
-                    $this->rows[strtolower($slot)] = $fingerprint;
-                }
-            }
-        }
-
-        return $this->rows;
+        return $this->rows ??= $this->load();
     }
 
     public function record(string $slot, string $fingerprint): void
     {
-        $rows                    = $this->all();
-        $rows[strtolower($slot)] = $fingerprint;
-        $this->save($rows);
+        $this->change(static function (array &$rows) use ($slot, $fingerprint): void {
+            $rows[strtolower($slot)] = $fingerprint;
+        });
     }
 
     public function forget(string $slot): void
     {
-        $rows = $this->all();
-        if (!isset($rows[strtolower($slot)])) {
-            return;
-        }
-        unset($rows[strtolower($slot)]);
-        $this->save($rows);
+        $this->change(static function (array &$rows) use ($slot): void {
+            unset($rows[strtolower($slot)]);
+        });
     }
 
-    /** @param array<string,string> $rows */
-    private function save(array $rows): void
+    /** @param callable(array<string,string>&):void $edit */
+    private function change(callable $edit): void
     {
+        if (!is_dir(dirname($this->file->path()))) {
+            $rows = $this->all();
+            $edit($rows);
+            $this->rows = $rows; // no store yet: nothing of the plugin's is installed
+
+            return;
+        }
+        $this->file->locked(function () use ($edit): void {
+            $rows   = $this->load();
+            $before = $rows;
+            $edit($rows);
+            ksort($rows);
+            if ($rows !== $before) {
+                $this->file->write(['slots' => $rows]);
+            }
+            $this->rows = $rows;
+        });
+    }
+
+    /** @return array<string,string> */
+    private function load(): array
+    {
+        $rows = [];
+        foreach ((array)($this->file->read()['slots'] ?? []) as $slot => $fingerprint) {
+            if (is_string($slot) && is_string($fingerprint) && $slot !== '') {
+                $rows[strtolower($slot)] = $fingerprint;
+            }
+        }
         ksort($rows);
-        $this->rows = $rows;
-        if (!is_dir(dirname($this->file))) {
-            return; // no store yet: nothing of the plugin's is installed
-        }
-        $temp = $this->file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $json = (string)json_encode(['slots' => $rows], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-        if (@file_put_contents($temp, $json, LOCK_EX) === false || !@chmod($temp, 0600) || !@rename($temp, $this->file)) {
-            @unlink($temp);
-        }
+
+        return $rows;
     }
 }

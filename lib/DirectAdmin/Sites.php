@@ -60,6 +60,32 @@ final class Sites implements \SslPlugin\Panel\Sites
         ];
     }
 
+    /**
+     * Only the certificate and key DirectAdmin keeps for the website (one call), for looking up a key; null when
+     * there are none.
+     *
+     * @return array{certificate:string,key:string}|null
+     */
+    public function files(string $domain): ?array
+    {
+        $domain = self::plain($domain);
+        if ($this->isHostname($domain)) {
+            $now = $this->serverCurrent();
+
+            return $now === null ? null : ['certificate' => $now['certificate'], 'key' => $now['key']];
+        }
+        try {
+            $answer = $this->api->json('GET', $this->slot($domain) . '/files');
+        } catch (ApiException $e) {
+            return null;
+        }
+        $data = is_array($answer['data']) ? $answer['data'] : [];
+
+        return $answer['status'] === 200 && trim((string)($data['cert'] ?? '')) !== ''
+            ? ['certificate' => trim((string)$data['cert']), 'key' => trim((string)($data['key'] ?? ''))]
+            : null;
+    }
+
     public function fingerprint(string $domain): string
     {
         return $this->current($domain)['fingerprint'] ?? '';
@@ -74,8 +100,22 @@ final class Sites implements \SslPlugin\Panel\Sites
     public function install(string $domain, string $certificate, string $key, string $chain): void
     {
         if ($this->isHostname($domain)) {
-            $this->serverPut($certificate, $key, $chain);
+            // DirectAdmin's own ACME off first: switched off after the install, a failure there would leave the new
+            // certificate to be replaced by it; it comes back on when the install fails
+            $wasOn = !empty(Hostname::acme($this->api)['enabled']);
             $this->setServerAcme(false);
+            try {
+                $this->serverPut($certificate, $key, $chain);
+            } catch (ApiException $e) {
+                if ($wasOn) {
+                    try {
+                        $this->setServerAcme(true);
+                    } catch (ApiException) {
+                        // the install's own error is the one to report
+                    }
+                }
+                throw $e;
+            }
             $this->ledger?->record(self::plain($domain), CertBundle::fingerprintOf($certificate));
 
             return;

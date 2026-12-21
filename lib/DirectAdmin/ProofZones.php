@@ -151,6 +151,11 @@ final class ProofZones implements \SslPlugin\Panel\ProofZones
         if ($value === '' || strlen($value) > 255 || preg_match('/[\x00-\x1f\x7f"\\\\]/', $value) || ($type === 'CNAME' && !preg_match($label, $value))) {
             throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a DNS record value the plugin does not accept.'));
         }
+        // a validation record never takes a name a website or mail server uses: a CNAME only on a name of its own
+        // (_abc.example.com), and no TXT that reads as a mail policy (SPF, DMARC, DKIM start with "v=")
+        if (($type === 'CNAME' && !str_starts_with($host, '_')) || ($type === 'TXT' && preg_match('/^v=/i', $value) === 1)) {
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a DNS record the plugin does not accept.'));
+        }
 
         return [$zone, $host, $type, $value];
     }

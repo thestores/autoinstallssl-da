@@ -305,12 +305,13 @@ final class AdminApp
             } elseif (Credentials::load($this->credentialsFile)->pair($mode) === null) {
                 $flash = ['tone' => 'warning', 'title' => 'Nothing was moved', 'text' => 'Save your TheSSLStore API credentials for ' . ($mode === Environment::SANDBOX ? 'Test' : 'Live') . ' mode in Settings first: the tokens are read from the orders with them.'];
             } else {
-                $todo = $do === 'move' ? (isset($found[$user]) ? [$user => $found[$user]] : []) : $waiting;
+                $todo = $do === 'move' ? (isset($waiting[$user]) ? [$user => $waiting[$user]] : []) : $waiting;
                 $left = OldPlugin::BATCH;
                 $ok   = 0;
                 $bad  = 0;
                 foreach ($todo as $name => $orders) {
-                    $orders = $do === 'move' ? $orders : array_slice($orders, 0, $left);
+                    // a few seconds per order, so one press moves at most BATCH, also for one user
+                    $orders = array_slice($orders, 0, $left);
                     if ($orders === [] || $left <= 0) {
                         break;
                     }
@@ -318,15 +319,15 @@ final class AdminApp
                     foreach (OldPlugin::move((string)$name, $orders, $mode, $this->credentialsFile) as $one) {
                         $one['ok'] ? $ok++ : $bad++;
                     }
-                    self::background('scheduler.php', ['--now', '--only=' . $name]);
+                    self::background('event.php', ['run', (string)$name]);
                 }
-                $more  = $do === 'move_all' && count(OldPlugin::waiting($found, OldPlugin::results())) > 0 && $left <= 0;
+                $more  = $left <= 0 && count(OldPlugin::waiting($do === 'move' ? array_intersect_key($found, [$user => true]) : $found, OldPlugin::results())) > 0;
                 $flash = [
                     'tone'  => $bad === 0 ? 'success' : ($ok > 0 ? 'warning' : 'danger'),
                     'title' => $ok . ' order(s) moved' . ($bad > 0 ? ', ' . $bad . ' not' : ''),
                     'text'  => ($ok > 0 ? 'They are on the customers\' lists now; the plugin continues them in a moment (validation, install). ' : '')
                         . ($bad > 0 ? 'The table says why the others were not moved. ' : '')
-                        . ($more ? 'Press "Move all" again for the next ones.' : ''),
+                        . ($more ? 'Press "' . ($do === 'move' ? 'Move' : 'Move all') . '" again for the next ones.' : ''),
                 ];
             }
         }

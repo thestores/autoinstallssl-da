@@ -18,6 +18,7 @@ return [
     'DirectAdmin refused the request: {reason}.' => 'DirectAdmin a refusé la demande : {reason}.',
     'PHP has no curl on this server.' => 'PHP n\'a pas l\'extension curl sur ce serveur.',
     'The ACME settings of the server certificate could not be changed.' => 'Les réglages ACME du certificat du serveur n\'ont pas pu être modifiés.',
+    'The certificate authority gave a validation file the plugin does not accept.' => 'L\'autorité de certification a fourni un fichier de validation que le plugin n\'accepte pas.',
     'The ACME settings of the server certificate could not be read.' => 'Les réglages ACME du certificat du serveur n\'ont pas pu être lus.',
     'The ACME settings of {domain} could not be changed.' => 'Les réglages ACME de {domain} n\'ont pas pu être modifiés.',
     'The ACME settings of {domain} could not be read.' => 'Les réglages ACME de {domain} n\'ont pas pu être lus.',

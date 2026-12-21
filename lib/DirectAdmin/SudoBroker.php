@@ -53,7 +53,8 @@ final class SudoBroker implements Broker
             $read = [$pipes[1], $pipes[2]];
             $none = null;
             if (@stream_select($read, $none, $none, 1) === false) {
-                break;
+                $read = []; // interrupted by a signal: the deadline below still counts
+                usleep(100000);
             }
             foreach ($read as $pipe) {
                 $chunk = (string)fread($pipe, 65536);
@@ -74,8 +75,11 @@ final class SudoBroker implements Broker
         fclose($pipes[2]);
         $code = proc_close($process);
         if ($code !== 0 && trim($answer) === '') {
-            // no rule (removed, or sudo refused it): nothing was sent to the Gateway
-            throw new TransportException('relay: sudo refused (' . trim(substr($errors, 0, 200)) . ')', false);
+            // sudo refused (no rule, or it was removed): nothing was sent to the Gateway. Anything else (the relay
+            // stopped without an answer) may have happened after the call went out: a write is then "maybe sent",
+            // so the order is looked at before it is sent again
+            $refused = str_contains($errors, 'sudo:') || str_contains($errors, 'is not allowed') || str_contains($errors, 'password is required');
+            throw new TransportException('relay: ' . ($refused ? 'sudo refused' : 'no answer') . ' (' . trim(substr($errors, 0, 200)) . ')', $refused ? false : $write);
         }
 
         return Relay::decodeAnswer($answer, $write);

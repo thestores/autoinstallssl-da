@@ -1,10 +1,11 @@
 #!/bin/bash
-# qa.sh [lint|install|core|all]  - builds, copies the build to the DirectAdmin dev server and checks it with the
+# qa.sh [lint|unit|install|core|all]  - builds, copies the build to the DirectAdmin dev server and checks it with the
 # server's own PHP (this Windows machine has no PHP). "install" packs the build on the server and installs it
 # the way an administrator does: through DirectAdmin's plugin manager (POST /api/plugin-manager/plugins/install-file);
 # when it is installed already, the way DirectAdmin's update does it (unpack over the folder, run scripts/update.sh).
 # "core" runs the shared core's own tests (tests/run.php of the commit in core.lock) with DirectAdmin's PHP and -n,
-# the way the plugin runs.
+# the way the plugin runs. "unit" runs the adapter's own tests (tests/unit) against the build, as root (JobRunner
+# runs jobs as another user), in a temporary folder.
 #   The server and the SSH key come from QA_HOST / QA_KEY, set in the environment or in tools/qa.env (not in git).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,6 +29,9 @@ tar -czf - -C dist/build . | S "rm -rf $DIR && mkdir -p $DIR && tar -xzf - -C $D
 if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then python tools/i18n.py || exit 1; fi
 if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then
   S "cd $DIR && fail=0; for f in \$(find . -name '*.php' -o -name '*.html' -path './user/*' -o -name '*.raw' -path './user/*' -o -name '*.html' -path './reseller/*' -o -name '*.html' -path './admin/*'); do $PHP -n -l \"\$f\" >/dev/null 2>/tmp/lint.err || { cat /tmp/lint.err; fail=1; }; done; for f in hooks/*.sh scripts/*.sh; do bash -n \"\$f\" || fail=1; done; [ \$fail = 0 ] && echo \"lint OK\"; exit \$fail"
+fi
+if [ "$WHAT" = unit ] || [ "$WHAT" = all ]; then
+  tar -czf - tests/unit | S "rm -rf dadev/unit && mkdir -p dadev/unit && tar -xzf - -C dadev/unit && sudo $PHP -n dadev/unit/tests/unit/run.php $DIR"
 fi
 if [ "$WHAT" = install ] || [ "$WHAT" = all ]; then
   S "cd $DIR && mkdir -p ../qa && chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html hooks/*.sh scripts/*.sh && tar --owner=0 --group=0 -czf ../qa/autoinstallssl.tar.gz . && cd .. && \

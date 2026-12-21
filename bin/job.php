@@ -20,9 +20,11 @@ use SslPlugin\Alert\Alerts;
 use SslPlugin\Alert\SendmailMailer;
 use SslPlugin\Config;
 use SslPlugin\Support\ActivityLog;
+use SslPlugin\DirectAdmin\AcmeSubscription;
 use SslPlugin\DirectAdmin\Api;
 use SslPlugin\DirectAdmin\Panel;
 use SslPlugin\DirectAdmin\Plugin;
+use SslPlugin\DirectAdmin\Queue;
 use SslPlugin\Gateway\Client;
 use SslPlugin\Gateway\CurlTransport;
 use SslPlugin\Order\Enroller;
@@ -135,7 +137,7 @@ try {
     // compared with what the slot serves in this run, not only at the daily look
     foreach ($argv as $argument) {
         $slot = str_starts_with($argument, '--look=') ? strtolower(substr($argument, 7)) : '';
-        if ($slot !== '' && preg_match('/^[a-z0-9.-]{1,253}$/', $slot) === 1) {
+        if ($slot !== '' && Queue::validSlot($slot)) {
             $files->update(static function (StoreData $data) use ($slot): void {
                 foreach ($data->all() as $record) {
                     if ($record->unseenSince === 0 && in_array($slot, array_map('strval', (array)($record->installed['sites'] ?? [])), true)) {
@@ -146,13 +148,28 @@ try {
             });
         }
     }
-    $report = $job->run(in_array('--sites', $argv, true));
+    // the look whether the websites still exist trusts DirectAdmin's list of them: when DirectAdmin did not list every
+    // subdomain or pointer this time, a website it left out would read as removed, so the look waits for a later run
+    $sites = in_array('--sites', $argv, true);
+    $whole = static function () use ($domains): bool {
+        try {
+            return $domains->complete();
+        } catch (Throwable $e) {
+            return false;
+        }
+    };
+    $deferred = $sites && !$whole();
+    $report   = $job->run($sites && !$deferred);
+    if ($deferred) {
+        $report['sites_deferred'] = true;
+        fwrite(STDERR, "sites: DirectAdmin did not list every website, the look waits for a later run\n");
+    }
     // DirectAdmin only: slots no certificate of the plugin needs any more go back to DirectAdmin's own
     // certificates (see Handover). Also when the user has no certificate left, which the core's run skips.
     $data = $files->read();
     if (!$files->isFromAnotherServer($data)) {
         try {
-            $report['handed_back'] = $panel->handover()->run($data);
+            $report['handed_back'] = $panel->handover()->run($data, $files->read(...));
         } catch (Throwable $e) {
             fwrite(STDERR, 'handover: ' . $e->getMessage() . "\n"); // tried again on the next run
         }
@@ -164,8 +181,10 @@ try {
             $acme = $panel->acme();
             $acme->leftovers();
             if ($acme->connected()) {
-                $acme->apply($data);
-                foreach ($acme->rows($data) as $row) {
+                // DirectAdmin's ACME settings are compared with the subscription when something changed (domains,
+                // orders of the plugin, keys) and otherwise hourly; what each domain has is read at most hourly
+                $acme->applyDue($data);
+                foreach ($acme->rows($data, AcmeSubscription::JOB_EVERY) as $row) {
                     if ($row['on'] && !$row['taken']) {
                         $report['certificates'][] = ['name' => $row['website'], 'names' => count($row['issued_names']), 'stage' => $row['not_after'] > 0 ? 'issued' : 'pending', 'installed' => $row['not_after'] > 0, 'not_after' => $row['not_after'], 'order_ends' => 0, 'sites' => [$row['website']], 'problem' => $row['problem'] !== '' ? 'ACME: ' . $row['problem'] : '', 'checked_at' => time()];
                     }

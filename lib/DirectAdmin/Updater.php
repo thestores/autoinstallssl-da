@@ -110,24 +110,32 @@ final class Updater
             return $this->finish(false, $e->getMessage(), $from, $to, $now, false);
         }
 
-        // from here on the plugin folder changes: keep the installed version, install, check, undo on failure
-        $backup = $this->work . '/backup';
-        ($this->run)(['rm', '-rf', $backup . '.new']);
-        [$code, $out] = ($this->run)(['cp', '-a', $this->dir, $backup . '.new']);
-        if ($code !== 0) {
+        // no background run starts from half-copied files: the scheduler's lock is held while the folder changes
+        $runs = $this->holdRuns();
+        if ($runs === null) {
             ($this->run)(['rm', '-rf', $stage]);
 
-            return $this->finish(false, 'The installed version could not be kept as a copy: ' . self::short($out) . ' Nothing was changed.', $from, $to, $now, false);
+            return $this->finish(false, 'A background run of the plugin did not end in time. Nothing was changed; try again later.', $from, $to, $now, false);
         }
-        ($this->run)(['rm', '-rf', $backup]);
-        ($this->run)(['mv', $backup . '.new', $backup]);
+        try {
+            // from here on the plugin folder changes: keep the installed version, install, check, undo on failure
+            $backup  = $this->work . '/backup';
+            $problem = $this->keep($backup);
+            if ($problem !== '') {
+                ($this->run)(['rm', '-rf', $stage]);
 
-        $problem = $this->put($stage, $to);
-        ($this->run)(['rm', '-rf', $stage]);
-        if ($problem === '') {
-            return $this->finish(true, 'Version ' . $to . ' is installed.', $from, $to, $now, true);
+                return $this->finish(false, 'The installed version could not be kept as a copy: ' . $problem . ' Nothing was changed.', $from, $to, $now, false);
+            }
+            $problem = $this->put($stage, $to);
+            ($this->run)(['rm', '-rf', $stage]);
+            if ($problem === '') {
+                return $this->finish(true, 'Version ' . $to . ' is installed.', $from, $to, $now, true);
+            }
+            $undo = $this->put($backup, $from, true);
+        } finally {
+            flock($runs, LOCK_UN);
+            fclose($runs);
         }
-        $undo = $this->put($backup, $from, true);
         $this->remember(['skip' => $to]); // not tried again by the daily automatic install
 
         return $this->finish(false, $problem . ($undo === '' ? ' Version ' . $from . ' was put back.' : ' Putting version ' . $from . ' back failed too: ' . $undo . ' Install the plugin by hand.'), $from, $to, $now, true);
@@ -146,7 +154,16 @@ final class Updater
         if ($to === '' || !version_compare($to, $from, '<')) {
             return $this->finish(false, 'There is no earlier version to go back to.', $from, $to, $now, false, false);
         }
-        $problem = $this->put($this->work . '/backup', $to, true);
+        $runs = $this->holdRuns();
+        if ($runs === null) {
+            return $this->finish(false, 'A background run of the plugin did not end in time. Nothing was changed; try again later.', $from, $to, $now, false);
+        }
+        try {
+            $problem = $this->put($this->work . '/backup', $to, true);
+        } finally {
+            flock($runs, LOCK_UN);
+            fclose($runs);
+        }
         if ($problem === '') {
             ($this->run)(['rm', '-rf', $this->work . '/backup']); // one step back only
             $this->remember(['skip' => $from]); // the daily automatic install leaves this version alone
@@ -276,6 +293,62 @@ final class Updater
         return '';
     }
 
+    /**
+     * A copy of the installed version for going back: everything but data/ (settings and the TSS API credentials
+     * stay in one place only; put() never touches data/ anyway).
+     *
+     * @return string '' when kept, otherwise what went wrong
+     */
+    private function keep(string $backup): string
+    {
+        ($this->run)(['rm', '-rf', $backup . '.new']);
+        if (!@mkdir($backup . '.new', 0700, true)) {
+            return 'the folder ' . $backup . '.new could not be made.';
+        }
+        foreach (scandir($this->dir) ?: [] as $entry) {
+            if (in_array($entry, ['.', '..', 'data'], true)) {
+                continue;
+            }
+            [$code, $out] = ($this->run)(['cp', '-a', $this->dir . '/' . $entry, $backup . '.new/' . $entry]);
+            if ($code !== 0) {
+                ($this->run)(['rm', '-rf', $backup . '.new']);
+
+                return self::short($out);
+            }
+        }
+        ($this->run)(['rm', '-rf', $backup]);
+        ($this->run)(['mv', $backup . '.new', $backup]);
+
+        return '';
+    }
+
+    /**
+     * The scheduler's lock (data/scheduler.lock), waited for up to ten minutes: a cron run or a queued run ends first.
+     *
+     * @return resource|null
+     */
+    private function holdRuns()
+    {
+        if (!is_dir($this->dir . '/data')) {
+            @mkdir($this->dir . '/data', 0755, true);
+        }
+        $handle = @fopen($this->dir . '/data/scheduler.lock', 'c');
+        if ($handle === false) {
+            return null;
+        }
+        $deadline = time() + 600;
+        while (!flock($handle, LOCK_EX | LOCK_NB)) {
+            if (time() >= $deadline) {
+                fclose($handle);
+
+                return null;
+            }
+            sleep(1);
+        }
+
+        return $handle;
+    }
+
     /** DirectAdmin's own state lines (active=, installed=) come from the plugin.conf that was in place */
     private static function keepDaLines(string $file, string $before): void
     {
@@ -335,10 +408,10 @@ final class Updater
     /** @param array<string,mixed> $values */
     private function remember(array $values): void
     {
-        $data = is_file($this->stateFile) ? json_decode((string)@file_get_contents($this->stateFile), true) : null;
-        $data = array_merge(is_array($data) ? $data : [], $values);
-        @file_put_contents($this->stateFile, (string)json_encode($data, JSON_UNESCAPED_SLASHES), LOCK_EX);
-        @chmod($this->stateFile, 0600);
+        $file = new JsonFile($this->stateFile);
+        $file->locked(static function () use ($file, $values): void {
+            $file->write(array_merge($file->read(), $values));
+        });
     }
 
     /** @return array{ok:bool,message:string,from:string,to:string} */

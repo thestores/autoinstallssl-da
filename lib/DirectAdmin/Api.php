@@ -21,8 +21,22 @@ final class Api
      * @param string $base  https://127.0.0.1:2222 (no trailing slash)
      * @param array<int,string> $headers Cookie or Authorization header for every call
      */
-    private function __construct(private readonly string $base, private readonly array $headers, public readonly string $user)
+    private function __construct(
+        private readonly string $base,
+        private readonly array $headers,
+        public readonly string $user,
+        private readonly ?\Closure $sender = null,
+    ) {
+    }
+
+    /**
+     * Tests: an Api whose calls go to $sender instead of DirectAdmin.
+     *
+     * @param \Closure(string,string,?string):array{0:int,1:string} $sender method, path (with query), body -> status, raw answer
+     */
+    public static function fake(string $user, \Closure $sender): self
     {
+        return new self('https://127.0.0.1:2222', [], $user, $sender);
     }
 
     /** On a plugin page: the logged-in user's own session. */
@@ -114,6 +128,9 @@ final class Api
      */
     private function send(string $method, string $path, array $headers, ?string $body): array
     {
+        if ($this->sender !== null) {
+            return ($this->sender)($method, $path, $body);
+        }
         if (!function_exists('curl_init')) {
             throw new ApiException(\SslPlugin\I18n\Lang::t('PHP has no curl on this server.'));
         }

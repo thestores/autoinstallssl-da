@@ -29,11 +29,16 @@ use SslPlugin\Store\StoreData;
  *
  * The core's ACME client (AcmeIssuer) only registers the account with the subscription when it is connected: wrong
  * keys and the certificate authority's terms show up on the page, as on cPanel. Files in the account's store folder,
- * 0600: acme.json + acme-state.json (AcmeIssuer), da-acme.json (domains switched off, what each domain had before).
+ * 0600: acme.json + acme-state.json (AcmeIssuer), da-acme.json (domains switched off, what each domain had before;
+ * changed only under its lock, the page and the background job both change it), da-acme-rows.json (what DirectAdmin
+ * last said each domain has, so the background job asks at most hourly).
  */
 final class AcmeSubscription
 {
     public const STATE = 'da-acme.json';
+    public const ROWS  = 'da-acme-rows.json';
+    /** the background job compares the settings and reads each domain's certificate at most this often (seconds) */
+    public const JOB_EVERY = 3600;
     /** ACME server address => DirectAdmin's provider ID (DirectAdmin 1.716, /api/session/acme-data) */
     public const PROVIDERS = [
         'https://acme.sectigo.com/v2/DV'                          => 'sectigo',
@@ -75,24 +80,34 @@ final class AcmeSubscription
      *
      * @return array<int,array{website:string,names:string[],on:bool,taken:bool,not_after:int,issued_names:string[],left_out:array<string,string>,problem:string,next_try:int}>
      */
-    public function rows(StoreData $data): array
+    public function rows(StoreData $data, int $maxAge = 0): array
     {
         $state = $this->state();
         $taken = self::taken($data);
+        $cache = new JsonFile($this->storeFolder . '/' . self::ROWS);
+        $seen  = $cache->read();
+        $fresh = [];
         $rows  = [];
         foreach ($this->domainNames() as $domain) {
             $on   = !in_array($domain, (array)($state['off'] ?? []), true);
             $row  = ['website' => $domain, 'names' => [$domain, 'www.' . $domain], 'on' => $on, 'taken' => isset($taken[$domain]), 'not_after' => 0, 'issued_names' => [], 'left_out' => [], 'problem' => '', 'next_try' => 0, 'switch_at' => 0];
             $since = (int)($state['applied'][$domain] ?? 0);
             if ($on && !$row['taken'] && $since > 0) {
-                try {
-                    $now = $this->issued($domain);
-                } catch (ApiException $e) {
-                    $row['problem'] = \SslPlugin\I18n\Lang::t('DirectAdmin did not answer for this domain. Reload the page in a minute.');
-                    $rows[]         = $row;
-                    continue;
+                $hit = is_array($seen[$domain] ?? null) ? $seen[$domain] : null;
+                if ($hit !== null && (int)($hit['at'] ?? 0) >= $since && time() - (int)($hit['at'] ?? 0) < $maxAge) {
+                    $now  = is_array($hit['now'] ?? null) ? $hit['now'] : null;
+                    $last = (string)($hit['last'] ?? '');
+                } else {
+                    try {
+                        $now = $this->issued($domain);
+                    } catch (ApiException $e) {
+                        $row['problem'] = \SslPlugin\I18n\Lang::t('DirectAdmin did not answer for this domain. Reload the page in a minute.');
+                        $rows[]         = $row;
+                        continue;
+                    }
+                    $last           = $this->lastOrder($domain, $since);
+                    $fresh[$domain] = ['at' => time(), 'now' => $now, 'last' => $last];
                 }
-                $last = $this->lastOrder($domain, $since);
                 if ($now !== null) {
                     $row['not_after']    = $now['not_after'];
                     $row['issued_names'] = $now['names'];
@@ -107,6 +122,9 @@ final class AcmeSubscription
                 }
             }
             $rows[] = $row;
+        }
+        if ($fresh !== []) {
+            $cache->write(array_intersect_key(array_merge($seen, $fresh), array_flip(array_column($rows, 'website'))));
         }
 
         return $rows;
@@ -125,28 +143,70 @@ final class AcmeSubscription
         if ($provider === null || !$this->issuer->connected()) {
             return [];
         }
-        $state   = $this->state();
-        $state['kid'] = $settings->kid; // whose keys the subscription's are, for a release after it was removed
         $taken   = self::taken($data);
         $changed = [];
         $failed  = null;
         foreach ($this->domainNames() as $domain) {
             try {
-                if ($this->applyOne($domain, $provider, $settings, $state, $taken)) {
-                    $changed[] = $domain;
-                }
+                // one domain at a time under the state's lock, on the state as it is now: a domain the customer
+                // switched off on the page meanwhile is not switched on again here
+                $this->locked(function () use ($domain, $provider, $settings, $taken, &$changed): void {
+                    $state        = $this->state();
+                    $state['kid'] = $settings->kid; // whose keys the subscription's are, for a release after it was removed
+                    try {
+                        if ($this->applyOne($domain, $provider, $settings, $state, $taken)) {
+                            $changed[] = $domain;
+                        }
+                    } finally {
+                        $this->saveState($state);
+                    }
+                });
             } catch (ApiException $e) {
                 // this domain is tried again on the next run; the others still get theirs, and what was done is kept
                 $failed ??= $e;
-            } finally {
-                $this->saveState($state);
             }
         }
+        $this->locked(function () use ($data, $failed): void {
+            $state                = $this->state();
+            // a domain DirectAdmin did not answer for is tried again in ten minutes, not only in an hour
+            $state['applied_at']  = $failed === null ? time() : time() - self::JOB_EVERY + 600;
+            $state['fingerprint'] = $this->fingerprint($data);
+            $this->saveState($state);
+        });
         if ($failed !== null && $changed === []) {
             throw $failed;
         }
 
         return $changed;
+    }
+
+    /**
+     * apply() for the background job: only when something it depends on changed (the domains, the orders of the
+     * plugin, the keys, the domains switched off) or $every seconds after the last time.
+     *
+     * @return string[] the domains whose settings changed
+     */
+    public function applyDue(StoreData $data, int $every = self::JOB_EVERY): array
+    {
+        $state = $this->state();
+        if (time() - (int)($state['applied_at'] ?? 0) < $every && ($state['fingerprint'] ?? '') === $this->fingerprint($data)) {
+            return [];
+        }
+
+        return $this->apply($data);
+    }
+
+    private function fingerprint(StoreData $data): string
+    {
+        $state = $this->state();
+
+        return sha1((string)json_encode([
+            $this->domainNames(),
+            array_keys(self::taken($data)),
+            $this->issuer->settings()?->kid,
+            $this->issuer->settings()?->directory,
+            array_values((array)($state['off'] ?? [])),
+        ]));
     }
 
     /**
@@ -193,13 +253,15 @@ final class AcmeSubscription
     /** Switches the subscription on or off for one domain (applied at once when $data is given). */
     public function setOn(string $domain, bool $on, StoreData $data): void
     {
-        $state = $this->state();
-        $off   = array_values(array_diff((array)($state['off'] ?? []), [$domain]));
-        if (!$on) {
-            $off[] = $domain;
-        }
-        $state['off'] = $off;
-        $this->saveState($state);
+        $this->locked(function () use ($domain, $on): void {
+            $state = $this->state();
+            $off   = array_values(array_diff((array)($state['off'] ?? []), [$domain]));
+            if (!$on) {
+                $off[] = $domain;
+            }
+            $state['off'] = $off;
+            $this->saveState($state);
+        });
         $this->apply($data);
     }
 
@@ -223,6 +285,13 @@ final class AcmeSubscription
 
     private function releaseAll(): void
     {
+        $this->locked(function (): void {
+            $this->releaseAllLocked();
+        });
+    }
+
+    private function releaseAllLocked(): void
+    {
         $state = $this->state();
         $state['off'] = [];
         foreach (array_keys((array)($state['before'] ?? [])) as $domain) {
@@ -234,6 +303,7 @@ final class AcmeSubscription
         }
         if (array_filter((array)($state['before'] ?? [])) === []) {
             @unlink($this->storeFolder . '/' . self::STATE);
+            @unlink($this->storeFolder . '/' . self::ROWS);
         } else {
             $this->saveState($state);
         }
@@ -279,7 +349,7 @@ final class AcmeSubscription
     /** @return string[] DirectAdmin domains of the account (the level ACME settings live on) */
     private function domainNames(): array
     {
-        return array_values(array_column(array_filter($this->domains->all(), static fn (array $d): bool => in_array($d['type'], [Domains::MAIN, Domains::ADDON], true)), 'name'));
+        return $this->domains->domainNames();
     }
 
     /** @return array<string,true> domains a live certificate order of the plugin is installed on */
@@ -382,22 +452,27 @@ final class AcmeSubscription
     /** @return array<string,mixed> */
     private function state(): array
     {
-        $file  = $this->storeFolder . '/' . self::STATE;
-        $state = is_file($file) && !is_link($file) ? json_decode((string)@file_get_contents($file), true) : null;
-
-        return is_array($state) ? $state : [];
+        return $this->stateFile()->read();
     }
 
     /** @param array<string,mixed> $state */
     private function saveState(array $state): void
     {
-        $file = $this->storeFolder . '/' . self::STATE;
-        $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($temp, (string)json_encode($state, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false) {
-            @chmod($temp, 0600);
-            if (!@rename($temp, $file)) {
-                @unlink($temp);
-            }
-        }
+        $this->stateFile()->write($state);
+    }
+
+    /**
+     * @template T
+     * @param callable():T $work
+     * @return T
+     */
+    private function locked(callable $work): mixed
+    {
+        return $this->stateFile()->locked($work);
+    }
+
+    private function stateFile(): JsonFile
+    {
+        return new JsonFile($this->storeFolder . '/' . self::STATE);
     }
 }

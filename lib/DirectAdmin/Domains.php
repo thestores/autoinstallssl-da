@@ -39,6 +39,12 @@ final class Domains implements \SslPlugin\Panel\Domains
     /** @var array<string,mixed>|null */
     private ?array $config = null;
 
+    /** @var string[]|null */
+    private ?array $listed = null;
+
+    /** false when DirectAdmin did not answer for the subdomains or pointers of a domain (see complete()) */
+    private bool $complete = true;
+
     public function __construct(private readonly Api $api, private readonly string $home)
     {
     }
@@ -53,17 +59,9 @@ final class Domains implements \SslPlugin\Panel\Domains
         if ($this->cache !== null) {
             return $this->cache;
         }
-        $answer = $this->api->json('GET', '/api/domain-tls/domains');
-        if ($answer['status'] !== 200 || !is_array($answer['data'])) {
-            throw new ApiException(\SslPlugin\I18n\Lang::t('The list of your domains could not be read from DirectAdmin.'));
-        }
         $main = self::plain((string)($this->userConfig()['domain'] ?? ''));
         $rows = [];
-        foreach ($answer['data'] as $row) {
-            $name = is_array($row) ? self::plain((string)($row['domain'] ?? '')) : '';
-            if (!self::validName($name) || isset($rows[$name]) || strtolower((string)($row['username'] ?? '')) !== $this->api->user) {
-                continue;
-            }
+        foreach ($this->domainNames() as $name) {
             $rows[$name] = [
                 'name'   => $name,
                 'type'   => $name === $main ? self::MAIN : self::ADDON,
@@ -94,6 +92,42 @@ final class Domains implements \SslPlugin\Panel\Domains
         usort($rows, static fn (array $a, array $b): int => [$a['type'] !== self::MAIN, $a['name']] <=> [$b['type'] !== self::MAIN, $b['name']]);
 
         return $this->cache = $rows;
+    }
+
+    /**
+     * Whether the list holds every website: false when DirectAdmin did not answer for the subdomains or pointers of
+     * one of the domains. The list is still shown then, but nothing may conclude from it that a website is gone.
+     */
+    public function complete(): bool
+    {
+        $this->all();
+
+        return $this->complete;
+    }
+
+    /**
+     * The user's domains (main and addon) alone, without asking DirectAdmin for subdomains and pointers.
+     *
+     * @return string[]
+     */
+    public function domainNames(): array
+    {
+        if ($this->listed !== null) {
+            return $this->listed;
+        }
+        $answer = $this->api->json('GET', '/api/domain-tls/domains');
+        if ($answer['status'] !== 200 || !is_array($answer['data'])) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('The list of your domains could not be read from DirectAdmin.'));
+        }
+        $names = [];
+        foreach ($answer['data'] as $row) {
+            $name = is_array($row) ? self::plain((string)($row['domain'] ?? '')) : '';
+            if (self::validName($name) && strtolower((string)($row['username'] ?? '')) === $this->api->user) {
+                $names[$name] = $name;
+            }
+        }
+
+        return $this->listed = array_values($names);
     }
 
     /** @return string[] */
@@ -205,6 +239,8 @@ final class Domains implements \SslPlugin\Panel\Domains
         try {
             $data = $this->api->command('CMD_SUBDOMAIN', ['domain' => $domain, 'ipp' => '1000'], false);
         } catch (ApiException $e) {
+            $this->complete = false;
+
             return [];
         }
         $out = [];
@@ -230,6 +266,8 @@ final class Domains implements \SslPlugin\Panel\Domains
         try {
             $data = $this->api->command('CMD_DOMAIN_POINTER', ['domain' => $domain, 'ipp' => '1000'], false);
         } catch (ApiException $e) {
+            $this->complete = false;
+
             return [];
         }
         $out = [];

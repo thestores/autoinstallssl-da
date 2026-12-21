@@ -75,11 +75,18 @@ final class OldPlugin
                 continue;
             }
             $orders = [];
-            foreach (array_slice(glob($dir . '/.keys/*.key') ?: [], 0, self::PER_USER) as $key) {
-                $order = self::orderNumber(basename($key, '.key'));
+            // the folder is the customer's: read name by name, never more than a few thousand of them
+            $list   = @opendir($dir . '/.keys');
+            $looked = 0;
+            while ($list !== false && count($orders) < self::PER_USER && ++$looked <= 5000 && ($entry = readdir($list)) !== false) {
+                $key   = $dir . '/.keys/' . $entry;
+                $order = str_ends_with($entry, '.key') ? self::orderNumber(substr($entry, 0, -4)) : '';
                 if ($order !== '' && !is_link($key) && is_file($key) && filesize($key) > 0) {
                     $orders[] = $order;
                 }
+            }
+            if ($list !== false) {
+                closedir($list);
             }
             if ($orders !== []) {
                 sort($orders, SORT_NATURAL);
@@ -417,16 +424,13 @@ final class OldPlugin
     /** @param array<string,array{ok:bool,message:string}> $done */
     private static function save(string $user, array $done, string $file): void
     {
-        $all = self::results($file);
-        foreach ($done as $order => $one) {
-            $all[$user][(string)$order] = ['at' => time()] + $one;
-        }
-        $temp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($temp, (string)json_encode($all, JSON_UNESCAPED_SLASHES), LOCK_EX) !== false) {
-            @chmod($temp, 0600);
-            if (!@rename($temp, $file)) {
-                @unlink($temp);
+        $json = new JsonFile($file);
+        $json->locked(static function () use ($json, $user, $done): void {
+            $all = $json->read();
+            foreach ($done as $order => $one) {
+                $all[$user][(string)$order] = ['at' => time()] + $one;
             }
-        }
+            $json->write($all);
+        });
     }
 }

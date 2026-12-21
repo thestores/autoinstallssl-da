@@ -67,7 +67,7 @@ foreach ($rows as $row) {
         </table></div>
 <?php if ($ready && $waiting > 0): ?>
         <div class="sp-row"><?= $form('move_all', 'Move all', '', 'sp-btn--primary') ?></div>
-        <p class="sp-help">"Move all" takes up to <?= $e((string)$batch) ?> orders at a time; each takes a few seconds.</p>
+        <p class="sp-help">"Move" and "Move all" take up to <?= $e((string)$batch) ?> orders at a time; each takes a few seconds.</p>
 <?php endif; ?>
 <?php endif; ?>
         <p class="sp-help"><?= $installed ? 'This version was installed in place of AutoInstall SSL 2.0: its pages are gone, its mode setting is kept for this page, and the keys it left stay in the customers\' home folders.' : 'No setting of AutoInstall SSL 2.0 was found when this version was installed (2.0 was not on this server, or it was removed first). Keys it left in the customers\' home folders are still read.' ?></p>

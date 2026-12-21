@@ -124,7 +124,7 @@ final class Keys implements \SslPlugin\Panel\Keys
             return null;
         }
         foreach (array_slice($this->domains->names(), 0, max(0, $limit)) as $domain) {
-            $current = $this->sites->current($domain);
+            $current = $this->sites->files($domain);
             $text    = (string)($current['key'] ?? '');
             if ($text !== '' && in_array(self::publicPart($text), $wanted, true)) {
                 // kept as one of ours from now on, so a later renewal finds it without asking DirectAdmin again

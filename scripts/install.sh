@@ -14,8 +14,12 @@ fi
 # setting (admin/config.json: live or test, read as text by the page that moves its orders) is kept. Only 2.0 has
 # that file, so this happens once.
 find . -type d ! -path './data' ! -path './data/*' -exec chmod 0755 {} \;
-if [ -L data ] || { [ -e data ] && [ "$(stat -c %u data 2>/dev/null)" != 0 ]; }; then
-  rm -rf data
+# data/ is root's. diradmin may own it when an earlier install stopped half way or DirectAdmin gave the whole folder
+# to diradmin: then it is kept (given back to root below). Any other owner, a link or a file: not the plugin's, removed.
+if [ -L data ] || { [ -e data ] && [ ! -d data ]; }; then
+  rm -f data
+elif [ -d data ]; then
+  case "$(stat -c %U data 2>/dev/null)" in root|diradmin) ;; *) rm -rf data ;; esac
 fi
 if [ -e admin/config.json ] || [ -L admin/config.json ] || [ -e user/validatetoken.html ]; then
   mkdir -p data/earlier-2.0
@@ -52,12 +56,13 @@ for ID in sslautomation sslplugin; do
   fi
 done
 
-chown -R diradmin:diradmin "$DIR"
-find "$DIR" -type d -exec chmod 0755 {} \;
-find "$DIR" -type f -exec chmod 0644 {} \;
+# everything but data/ (root's, below): a stop in between never leaves data/ to diradmin
+find "$DIR" -path "$DIR/data" -prune -o -exec chown -h diradmin:diradmin {} +
+find "$DIR" -path "$DIR/data" -prune -o -type d -exec chmod 0755 {} +
+find "$DIR" -path "$DIR/data" -prune -o -type f -exec chmod 0644 {} +
 chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html hooks/*.sh scripts/*.sh
 
-# data/ is root's alone (the chown above gave it to diradmin): config.json is read by the user pages (0644),
+# data/ is root's alone (it may be diradmin's, see above): config.json is read by the user pages (0644),
 # so are the logo (logo-*) and the server certificate's setting (hostname.json), 0644; everything else (index.json, job.log, the scheduler's lock) only by root (0600). data/resellers/<reseller>.json
 # belong to their reseller (the reseller page runs as the reseller): owner kept, the scheduler sets it.
 mkdir -p data/resellers
@@ -68,6 +73,7 @@ chmod 0711 data/resellers
 mkdir -p data/relay
 chmod 0700 data/relay
 find data -type f ! -path 'data/config.json' ! -name 'logo-*' ! -name hostname.json -exec chmod 0600 {} \;
+find data -maxdepth 1 -type f \( -name 'logo-*' -o -name hostname.json \) -exec chmod 0644 {} \;
 for f in data/resellers/*.json; do
   [ -f "$f" ] || continue
   r=$(basename "$f" .json)

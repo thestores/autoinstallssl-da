@@ -3,28 +3,21 @@
 declare(strict_types=1);
 
 /**
- * The server's scheduler, started as root by /etc/cron.d/autoinstallssl every five minutes:
- *   runs bin/job.php as each DirectAdmin user that has certificates of this plugin, and keeps what the jobs
- *   report in data/index.json for the administrator's page.
+ * The server's scheduler, root only (see SslPlugin\DirectAdmin\Scheduler for what it does):
  *
- * Root does no certificate work and reads nothing inside a home directory (it only looks whether the plugin's
- * folder exists there). For each user it asks DirectAdmin for that user's login key (`directadmin api-url`) and
- * hands it to the job in its environment; the key is never written anywhere.
+ *   scheduler.php              the cron run every five minutes (waits a random moment first)
+ *   scheduler.php --now        no waiting ("Run now" on the administrator's page)
+ *   scheduler.php --sites      the jobs also check that the websites of their certificates still exist (daily)
+ *   scheduler.php --queue      works through what DirectAdmin's events queued (bin/event.php does this itself)
  *
- *   scheduler.php              normal run (waits a random moment first)
- *   scheduler.php --now        no waiting
- *   scheduler.php --only=USER  one user (after a DirectAdmin event, see hooks/)
- *   scheduler.php --gone=USER  take a removed user out of the overview
- *   scheduler.php --sites      the jobs also check that the websites of their certificates still exist
- *   scheduler.php --look=SLOT  the job compares the certificate on that slot with the plugin's now (a certificate was
- *                              saved there, see hooks/domain_tls_cert_save_post.sh)
- *   scheduler.php --delay=N    wait N seconds first
+ * Kept for the hooks of earlier versions: --only=USER [--sites] [--look=SLOT] [--delay=N] and --gone=USER queue
+ * the event and work through the queue.
  */
 
-use SslPlugin\DirectAdmin\Api;
 use SslPlugin\DirectAdmin\Hostname;
 use SslPlugin\DirectAdmin\Plugin;
-use SslPlugin\Worker\Index;
+use SslPlugin\DirectAdmin\Queue;
+use SslPlugin\DirectAdmin\Scheduler;
 
 if (PHP_SAPI !== 'cli' || !function_exists('posix_geteuid') || posix_geteuid() !== 0) {
     fwrite(STDERR, "Run as root from the command line.\n");
@@ -32,281 +25,35 @@ if (PHP_SAPI !== 'cli' || !function_exists('posix_geteuid') || posix_geteuid() !
 }
 require dirname(__DIR__) . '/core/src/Autoload.php';
 Plugin::boot();
-
-const SP_TIMEOUT = 300;
-/**
- * One run (cron every 5 minutes; a normal run first waits up to 30 seconds) starts no new job after this many seconds
- * and stops a job still running at the end, so the next run is not shut out by the lock (wait + run stay below 300;
- * 255 still lets the first job finish a 250-second order call). Users take turns: whoever started longest ago goes first (a user
- * not reached in one run goes first in the next), so jobs that hang (a customer can make their own job wait) delay
- * nobody else by more than one run.
- */
-const SP_CYCLE = 255;
-const SP_TURNS = 'turns.json';
+@mkdir(Plugin::DATA, 0755, true);
 
 $now   = in_array('--now', $argv, true);
 $sites = in_array('--sites', $argv, true);
 $only  = '';
 $gone  = '';
+$look  = [];
 $delay = 0;
-$look  = '';
 foreach ($argv as $argument) {
-    if (str_starts_with($argument, '--only=')) {
-        $only = substr($argument, 7);
-        $now  = true;
-        if (!Api::validUser($only)) {
-            exit(1);
-        }
+    $only  = str_starts_with($argument, '--only=') ? substr($argument, 7) : $only;
+    $gone  = str_starts_with($argument, '--gone=') ? substr($argument, 7) : $gone;
+    $delay = str_starts_with($argument, '--delay=') ? max(0, min(300, (int)substr($argument, 8))) : $delay;
+    if (str_starts_with($argument, '--look=') && Queue::validSlot(substr($argument, 7))) {
+        $look[] = substr($argument, 7);
     }
-    if (str_starts_with($argument, '--gone=')) {
-        $gone = substr($argument, 7);
-        $now  = true;
-        if (!Api::validUser($gone)) {
-            exit(1);
-        }
-    }
-    if (str_starts_with($argument, '--look=') && preg_match('/^[a-z0-9.-]{1,253}$/', substr($argument, 7)) === 1) {
-        $look = substr($argument, 7);
-    }
-    if (str_starts_with($argument, '--delay=')) {
-        $delay = max(0, min(300, (int)substr($argument, 8)));
-    }
-}
-if ($delay > 0) {
-    sleep($delay);
 }
 
-@mkdir(Plugin::DATA, 0755, true);
-$lock = fopen(Plugin::DATA . '/scheduler.lock', 'c');
-@chmod(Plugin::DATA . '/scheduler.lock', 0600);
-// a run for one user waits for its turn, so an event DirectAdmin reported is not lost behind a long run
-if ($lock === false || !flock($lock, $only !== '' || $gone !== '' ? LOCK_EX : LOCK_EX | LOCK_NB)) {
+$scheduler = new Scheduler();
+if ($only !== '' || $gone !== '') {
+    $scheduler->queue()->add($gone !== '' ? $gone : $only, ['sites' => $sites, 'look' => $look, 'gone' => $gone !== ''], $delay);
+    $scheduler->drain();
     exit(0);
 }
-if (!$now) {
-    sleep(random_int(0, 30));
+if (in_array('--queue', $argv, true)) {
+    $scheduler->drain();
+    exit(0);
 }
 
 // the server certificate's setting and validation folder (Hostname): host name changed, account removed, folder reset
 Hostname::refresh();
-
-$runAs = is_executable('/usr/sbin/runuser') ? '/usr/sbin/runuser' : (is_executable('/sbin/runuser') ? '/sbin/runuser' : '');
-if ($runAs === '') {
-    Plugin::log('scheduler: runuser was not found', 'error');
-    exit(1);
-}
-
-$known    = is_readable(Plugin::INDEX) ? json_decode((string)file_get_contents(Plugin::INDEX), true) : null;
-$accounts = is_array($known['accounts'] ?? null) ? $known['accounts'] : [];
-$seen     = [];
-
-if ($gone !== '' && !is_file(Plugin::USERS . '/' . $gone . '/user.conf')) {
-    unset($accounts[$gone]);
-    Plugin::log('user ' . $gone . ' was removed: taken out of the overview');
-}
-$jobs = $gone === '' || $only !== '';
-
-$turnsFile = Plugin::DATA . '/' . SP_TURNS;
-$turns     = is_file($turnsFile) && !is_link($turnsFile) ? json_decode((string)@file_get_contents($turnsFile), true) : null;
-$turns     = is_array($turns) ? $turns : [];
-$files     = $jobs ? (glob(Plugin::USERS . '/*/user.conf') ?: []) : [];
-usort($files, static fn (string $a, string $b): int => [(int)($turns[basename(dirname($a))] ?? 0), $a] <=> [(int)($turns[basename(dirname($b))] ?? 0), $b]);
-$cycleEnd = microtime(true) + SP_CYCLE;
-$cutShort = 0;
-
-foreach ($files as $file) {
-    $user = basename(dirname($file));
-    if (!Api::validUser($user) || ($only !== '' && $user !== $only)) {
-        continue;
-    }
-    $account = posix_getpwnam($user);
-    if ($account === false || (int)$account['uid'] === 0 || !is_dir((string)$account['dir'])) {
-        continue;
-    }
-    $seen[$user] = true;
-    if ($only === '' && microtime(true) >= $cycleEnd) {
-        $cutShort++; // first in line next run
-        continue;
-    }
-    // nothing of this plugin in the home folder: nothing to do (is_dir only looks, it opens nothing)
-    if (!is_dir($account['dir'] . '/.sslplugin')) {
-        continue;
-    }
-    $conf = (string)@file_get_contents($file);
-    if (preg_match('/^suspended=yes$/m', $conf)) {
-        continue; // a suspended user is left as it is
-    }
-
-    // alert mails come from the user's hosting provider (the reseller or admin who created the account): the job
-    // runs as the user, whose own address on this server (user@hostname) is often not a real mailbox
-    $from    = '';
-    $creator = preg_match('/^creator=(.+)$/m', $conf, $m) === 1 ? trim($m[1]) : '';
-    if ($creator !== '' && Api::validUser($creator)
-        && preg_match('/^email=(.+)$/m', (string)@file_get_contents(Plugin::USERS . '/' . $creator . '/user.conf'), $m) === 1) {
-        $from = trim(explode(',', $m[1])[0]);
-        $from = filter_var($from, FILTER_VALIDATE_EMAIL) !== false ? $from : '';
-    }
-
-    // alert mails in the user's own DirectAdmin language (English where the plugin has no translation)
-    $language = preg_match('/^language=([A-Za-z_-]{2,10})$/m', $conf, $m) === 1 ? $m[1] : 'en';
-
-    $url = trim((string)shell_exec(escapeshellarg(Plugin::DA) . ' api-url --user=' . escapeshellarg($user) . ' 2>/dev/null | tail -n 1'));
-    if (!str_starts_with($url, 'http')) {
-        Plugin::log('user ' . $user . ': DirectAdmin gave no login key, skipped', 'error');
-        continue;
-    }
-
-    $process = proc_open(
-        array_merge([$runAs, '-u', $user, '--', Plugin::PHP, '-n', __DIR__ . '/job.php', 'job:run'], $sites ? ['--sites'] : [], $look !== '' && $only === $user ? ['--look=' . $look] : []),
-        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-        $pipes,
-        '/',
-        ['PATH' => '/usr/local/bin:/usr/bin:/bin', 'HOME' => (string)$account['dir'], 'USER' => $user, 'LOGNAME' => $user, 'LANG' => 'C', 'SSLPLUGIN_DA_API' => $url, 'SSLPLUGIN_MAIL_FROM' => $from, 'SSLPLUGIN_LANGUAGE' => $language],
-    );
-    unset($url);
-    if (!is_resource($process)) {
-        continue;
-    }
-    stream_set_blocking($pipes[1], false);
-    stream_set_blocking($pipes[2], false);
-    $out      = '';
-    $err      = '';
-    $started  = time();
-    $deadline = microtime(true) + SP_TIMEOUT;
-    $atCycle     = false;
-    $leftForNext = false;
-    if ($only === '' && $cycleEnd < $deadline) {
-        $deadline = $cycleEnd;
-        $atCycle  = true;
-    }
-    while (true) {
-        $out .= (string)stream_get_contents($pipes[1]);
-        $err .= (string)stream_get_contents($pipes[2], 4096);
-        if (strlen($out) > 262144) {
-            $out = '';
-            proc_terminate($process, 9);
-            break;
-        }
-        if (!proc_get_status($process)['running']) {
-            $out .= (string)stream_get_contents($pipes[1]);
-            break;
-        }
-        if (microtime(true) >= $deadline) {
-            proc_terminate($process, 9);
-            $out = '';
-            if ($atCycle && microtime(true) < $started + SP_TIMEOUT) {
-                // stopped by the end of the run, not by its own limit; it had its turn (a job that hangs would
-                // otherwise stay first and hold up the others every run), the users not reached go first next time
-                Plugin::log('user ' . $user . ': stopped at the end of this run, runs again in a later one');
-                $leftForNext = true;
-                break;
-            }
-            Plugin::log('user ' . $user . ': the job took too long and was stopped', 'error');
-            break;
-        }
-        usleep(50000);
-    }
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-    proc_close($process);
-    $turns[$user] = $started;
-    if ($leftForNext) {
-        continue;
-    }
-
-    $report = json_decode($out, true);
-    if (!is_array($report)) {
-        Plugin::log('user ' . $user . ': no usable report' . (trim($err) !== '' ? ': ' . substr(trim($err), 0, 300) : ''), 'error');
-        continue;
-    }
-    $rows = Index::clean($report);
-    if ($rows === []) {
-        unset($accounts[$user]);
-    } else {
-        $accounts[$user] = $rows;
-    }
-    if (!empty($report['ran'])) {
-        Plugin::log('user ' . $user . ': ' . count($rows) . ' certificate(s) checked');
-    }
-    foreach (array_slice((array)($report['handed_back'] ?? []), 0, 50) as $slot) {
-        if (is_string($slot) && preg_match('/^[a-z0-9.-]{1,253}$/', $slot) === 1) {
-            Plugin::log('user ' . $user . ': ' . $slot . " handed back to DirectAdmin's own certificates (no certificate of the plugin needs it any more)");
-        }
-    }
-}
-
-if ($only === '' && $jobs) {
-    $accounts = array_intersect_key($accounts, $seen);
-    $turns    = array_intersect_key($turns, $seen);
-    if ($cutShort > 0) {
-        Plugin::log('scheduler: ' . $cutShort . ' user(s) left for the next run (this one reached ' . SP_CYCLE . ' s)');
-    }
-}
-if ($jobs) {
-    $temp = $turnsFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
-    if (@file_put_contents($temp, (string)json_encode($turns)) !== false) {
-        @chmod($temp, 0600);
-        @rename($temp, $turnsFile) || @unlink($temp);
-    }
-}
-ksort($accounts);
-Index::write($accounts, Plugin::INDEX);
-@chmod(Plugin::INDEX, 0600);
-resellerFiles($accounts);
-flock($lock, LOCK_UN);
+$scheduler->cronRun($sites, $now ? 0 : random_int(0, 30));
 exit(0);
-
-/**
- * A reseller sees the certificates of its own account and of the accounts it created (reseller/index.html, which
- * runs as the reseller and can read nothing of root's). One file per reseller in data/resellers/, the same format as
- * data/index.json, owned by that reseller and readable by it alone. Files of resellers with nothing left are removed.
- *
- * @param array<string,array<int,array<string,mixed>>> $accounts
- */
-function resellerFiles(array $accounts): void
-{
-    $reseller = static function (string $user): bool {
-        return Api::validUser($user) && preg_match('/^usertype=reseller$/m', (string)@file_get_contents(Plugin::USERS . '/' . $user . '/user.conf')) === 1;
-    };
-    $by = [];
-    foreach ($accounts as $account => $rows) {
-        $account = (string)$account;
-        if (!Api::validUser($account)) {
-            continue;
-        }
-        if ($reseller($account)) {
-            $by[$account][$account] = $rows;
-        }
-        $creator = preg_match('/^creator=(.+)$/m', (string)@file_get_contents(Plugin::USERS . '/' . $account . '/user.conf'), $m) === 1 ? trim($m[1]) : '';
-        if ($creator !== $account && $reseller($creator)) {
-            $by[$creator][$account] = $rows;
-        }
-    }
-    $folder = Plugin::DATA . '/resellers';
-    @mkdir($folder, 0711, true);
-    @chown($folder, 0);
-    @chmod($folder, 0711);
-    foreach ($by as $name => $rows) {
-        $owner = posix_getpwnam((string)$name);
-        if ($owner === false || (int)$owner['uid'] === 0) {
-            unset($by[$name]);
-            continue;
-        }
-        ksort($rows);
-        $file = $folder . '/' . $name . '.json';
-        $temp = $file . '.new';
-        @unlink($temp);
-        if (!Index::write($rows, $temp)) {
-            continue;
-        }
-        // owned by the reseller before it gets its place: never a moment where another user could read it
-        @chown($temp, (int)$owner['uid']);
-        @chmod($temp, 0600);
-        @rename($temp, $file);
-    }
-    foreach (glob($folder . '/*.json') ?: [] as $file) {
-        if (!isset($by[basename($file, '.json')])) {
-            @unlink($file);
-        }
-    }
-}

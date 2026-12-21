@@ -16,6 +16,9 @@ use SslPlugin\Panel\ProofException;
  */
 final class ProofFiles implements \SslPlugin\Panel\ProofFiles
 {
+    /** a validation file's content is a few short lines */
+    public const MAX_CONTENT = 4096;
+
     private readonly ProofFile $files;
 
     public function __construct(string $home)
@@ -25,6 +28,14 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
 
     public function place(string $websiteFolder, string $fileName, string $content): string
     {
+        // only what a certificate authority reads there: a .txt file of a few lines, never a script or a page the
+        // web server would run (the host name's folder is in the server's default website)
+        if (!self::validName($fileName)) {
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a file name the plugin does not accept.'));
+        }
+        if (strlen($content) > self::MAX_CONTENT || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $content) === 1) {
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a validation file the plugin does not accept.'));
+        }
         if ($websiteFolder === Hostname::ROOT) {
             return self::placeForHostname($fileName, $content);
         }
@@ -45,6 +56,11 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
             return;
         }
         $this->files->remove($path);
+    }
+
+    public static function validName(string $fileName): bool
+    {
+        return preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,100}\.txt$/', $fileName) === 1;
     }
 
     /**
