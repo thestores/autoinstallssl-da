@@ -52,7 +52,7 @@ API credentials, logo and run history move to the new entry, the old entry, its 
 removed, and the customers keep their certificates and keys (`~/.sslplugin` stays as it is). The old entry cannot
 update itself to the new one; upload the new package once.
 
-The install adds a background job (`/etc/cron.d/autoinstallssl`) that runs every ten minutes. It moves orders on,
+The install adds a background job (`/etc/cron.d/autoinstallssl`) that runs every five minutes. It moves orders on,
 installs issued certificates, renews and replaces them, and sends alerts. Customers don't need to keep the page
 open.
 
@@ -104,7 +104,7 @@ list and keys stay in their home folder (`~/.sslplugin`), so installing the plug
 - **Overview:** every certificate on the server, with its customer, status, expiry date and last check. The
   numbers at the top count the certificates that are active, in progress, need attention, end within 30 days and
   have orders to renew.
-- **Check all customers now:** starts a background run at once instead of waiting up to ten minutes.
+- **Check all customers now:** starts a background run at once instead of waiting up to five minutes.
 - **Add or manage certificates:** opens the customer pages. To work on a customer's certificate, log in as that
   customer.
 - **Log:** what the background runs did lately.

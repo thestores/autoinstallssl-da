@@ -18,7 +18,7 @@ GGS Gateway. Version 4 continues AutoInstall SSL 2.0 for DirectAdmin under the s
   Pages read their request from the environment (`QUERY_STRING`, `POST`) and **never read standard input**
   (DirectAdmin keeps it open: a read waits forever).
 - `lib/DirectAdmin/` - the DirectAdmin adapter (domains, installed certificates, keys, DNS proof, admin pages).
-- `bin/scheduler.php` (root, `/etc/cron.d/autoinstallssl`, every ten minutes) runs `bin/job.php` as each user that
+- `bin/scheduler.php` (root, `/etc/cron.d/autoinstallssl`, every five minutes) runs `bin/job.php` as each user that
   has `~/.sslplugin`, with a login key from `directadmin api-url`; it keeps `data/index.json` for the admin page.
   It also hands the job the e-mail address of the user's creator (reseller or admin, `creator=` in user.conf):
   alert mails are sent from that address (user@hostname is often no mailbox; the hostname may be short).

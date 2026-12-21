@@ -133,7 +133,7 @@ $ago = static function (int $time): string {
         <span>Domain</span>
         <span>Status</span>
         <span>Certificate expires</span>
-        <span title="When the order was last read from the certificate service. Issued certificates are read once a day; the background job itself runs every ten minutes.">Order last read</span>
+        <span title="When the order was last read from the certificate service. Issued certificates are read once a day; the background job itself runs every five minutes.">Order last read</span>
     </div>
     <ul>
 <?php foreach ($rows as $row): ?>

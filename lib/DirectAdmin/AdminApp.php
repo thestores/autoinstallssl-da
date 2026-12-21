@@ -67,7 +67,7 @@ final class AdminApp
             } elseif ($do === 'run' && $this->guard->accepts('run', $method, $post)) {
                 $flash = self::startRun()
                     ? ['tone' => 'success', 'title' => 'A run was started', 'text' => 'Every user is checked now. Reload this page in a minute to see the result.']
-                    : ['tone' => 'danger', 'title' => 'The run could not be started', 'text' => 'The next scheduled run will do the same within ten minutes.'];
+                    : ['tone' => 'danger', 'title' => 'The run could not be started', 'text' => 'The next scheduled run will do the same within five minutes.'];
             } else {
                 $flash = ['tone' => 'warning', 'title' => 'Nothing was changed', 'text' => 'The page was open for too long. Please try again.'];
             }

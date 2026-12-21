@@ -59,7 +59,7 @@ final class ProofFiles implements \SslPlugin\Panel\ProofFiles
             throw new ProofException(\SslPlugin\I18n\Lang::t('The certificate authority gave a file name the plugin does not accept.'));
         }
         if (is_link(Hostname::ROOT . '/.well-known') || is_link($folder) || !is_dir($folder) || fileowner($folder) !== posix_geteuid()) {
-            throw new ProofException(\SslPlugin\I18n\Lang::t('The validation folder of the server host name ({folder}) is not ready. Open AutoInstall SSL at the administrator level once, or let the next background run (ten minutes) set it up again.', ['folder' => $folder]));
+            throw new ProofException(\SslPlugin\I18n\Lang::t('The validation folder of the server host name ({folder}) is not ready. Open AutoInstall SSL at the administrator level once, or let the next background run (five minutes) set it up again.', ['folder' => $folder]));
         }
         $path = $folder . '/' . $fileName;
         if (is_link($path)) {

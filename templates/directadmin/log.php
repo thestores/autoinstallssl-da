@@ -19,7 +19,7 @@
 <div class="sp-card">
     <div class="sp-empty">
         <h2 class="sp-subtitle">Nothing yet</h2>
-        <p class="sp-lead">The first line appears after the next background run, within ten minutes.</p>
+        <p class="sp-lead">The first line appears after the next background run, within five minutes.</p>
     </div>
 </div>
 <?php else: ?>

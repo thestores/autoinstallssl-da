@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * The server's scheduler, started as root by /etc/cron.d/autoinstallssl every ten minutes:
+ * The server's scheduler, started as root by /etc/cron.d/autoinstallssl every five minutes:
  *   runs bin/job.php as each DirectAdmin user that has certificates of this plugin, and keeps what the jobs
  *   report in data/index.json for the administrator's page.
  *
@@ -35,12 +35,13 @@ Plugin::boot();
 
 const SP_TIMEOUT = 300;
 /**
- * One run (cron every 10 minutes) starts no new job after this many seconds and stops a job still running at the
- * end, so the next run is not shut out by the lock. Users take turns: whoever started longest ago goes first (a user
+ * One run (cron every 5 minutes; a normal run first waits up to 30 seconds) starts no new job after this many seconds
+ * and stops a job still running at the end, so the next run is not shut out by the lock (wait + run stay below 300;
+ * 255 still lets the first job finish a 250-second order call). Users take turns: whoever started longest ago goes first (a user
  * not reached in one run goes first in the next), so jobs that hang (a customer can make their own job wait) delay
  * nobody else by more than one run.
  */
-const SP_CYCLE = 480;
+const SP_CYCLE = 255;
 const SP_TURNS = 'turns.json';
 
 $now   = in_array('--now', $argv, true);
@@ -83,7 +84,7 @@ if ($lock === false || !flock($lock, $only !== '' || $gone !== '' ? LOCK_EX : LO
     exit(0);
 }
 if (!$now) {
-    sleep(random_int(0, 90));
+    sleep(random_int(0, 30));
 }
 
 // the server certificate's setting and validation folder (Hostname): host name changed, account removed, folder reset
