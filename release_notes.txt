@@ -1,3 +1,11 @@
+4.2.0 (2026-12-22)
+
+- New: a form is never sent twice by reloading the page or going back. After a form (send the approval e-mail
+  again, change the validation method, replace or renew a certificate, save settings, start a run, move orders,
+  update) the browser is taken to the result by an ordinary page view, so a reload just shows the page again
+  instead of asking to send the form once more. This holds for the customer's pages and the administrator's page.
+- The result of a download that cannot be made is now shown inside DirectAdmin's own page, like every other page.
+
 4.1.4 (2026-12-22)
 
 - Fixed: moving orders from AutoInstall SSL 2.0: a move that hangs is now really stopped at its time limit; before,
