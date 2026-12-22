@@ -57,6 +57,28 @@ return [
             PostRedirect::pointForms($html),
         );
     },
+    'post redirect: a page index.raw shows itself loads nothing from elsewhere' => static function (): void {
+        $answer = PostRedirect::page('<p>page</p>');
+        check(preg_match('/^Content-Security-Policy: (.*)\r$/m', $answer, $m) === 1, 'a policy is sent');
+        $policy = array_map('trim', explode(';', $m[1]));
+        foreach (["default-src 'none'", 'img-src data:', "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"] as $rule) {
+            check(in_array($rule, $policy, true), 'the policy has: ' . $rule);
+        }
+        check(str_ends_with($answer, "\r\n\r\n<p>page</p>"), 'the page follows the headers');
+    },
+    'page files: every one takes its page from UserPage / AdminPage, never from the core directly' => static function (): void {
+        // the core's own ACME page takes any https server; UserPage::handle() puts the DirectAdmin page with its
+        // list of ACME servers in front of it, so no page file may go around it
+        $root = dirname((string)SP_AUTOLOAD, 3);
+        foreach (['user/index.html', 'user/index.raw', 'admin/index.html', 'admin/index.raw'] as $file) {
+            $code = (string)file_get_contents($root . '/' . $file);
+            check($code !== '', $file . ' is in the build');
+            foreach (['app()->handle(', 'new App(', 'Web\\App(', 'AdminApp('] as $direct) {
+                check(!str_contains(str_replace(' ', '', $code), str_replace(' ', '', $direct)), $file . ' makes a page without UserPage::handle() / AdminPage: ' . $direct);
+            }
+        }
+        check(str_contains((string)file_get_contents($root . '/user/index.raw'), '$page->handle()'), 'index.raw uses UserPage::handle()');
+    },
     'post redirect: every form of the plugin\'s own templates is one pointForms() knows' => static function (): void {
         $root  = dirname((string)SP_AUTOLOAD, 2) . '/templates';
         $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));

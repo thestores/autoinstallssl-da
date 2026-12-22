@@ -94,7 +94,8 @@ final class PostRedirect
     {
         return "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " . strlen($document)
             . "\r\nCache-Control: no-store, private\r\nPragma: no-cache\r\nX-Content-Type-Options: nosniff\r\n"
-            . "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; form-action 'self'; frame-ancestors 'self'\r\n\r\n"
+            // the page has inline styles, its own forms and at most a logo kept as a data: picture; nothing from elsewhere
+            . "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\r\n\r\n"
             . $document;
     }
 }
