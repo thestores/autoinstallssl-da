@@ -46,5 +46,5 @@ Details: [Installation](https://github.com/thestores/autoinstallssl-da/wiki/Inst
 
 ## Support
 
-Check [Troubleshooting](https://github.com/thestores/autoinstallssl-da/wiki/Troubleshooting) first. Hosting providers
-then contact the support of the partner account they sell from: TheSSLStore or GoGetSSL.
+Check [Troubleshooting](https://github.com/thestores/autoinstallssl-da/wiki/Troubleshooting) first. Then write to
+apisupport@thesslstore.com, for TheSSLStore and GoGetSSL partners alike.
