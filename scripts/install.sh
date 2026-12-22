@@ -60,7 +60,7 @@ done
 find "$DIR" -path "$DIR/data" -prune -o -exec chown -h diradmin:diradmin {} +
 find "$DIR" -path "$DIR/data" -prune -o -type d -exec chmod 0755 {} +
 find "$DIR" -path "$DIR/data" -prune -o -type f -exec chmod 0644 {} +
-chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html hooks/*.sh scripts/*.sh
+chmod 0755 user/*.html user/*.raw reseller/*.html admin/*.html admin/*.raw hooks/*.sh scripts/*.sh
 
 # data/ is root's alone (it may be diradmin's, see above): config.json is read by the user pages (0644),
 # so are the logo (logo-*) and the server certificate's setting (hostname.json), 0644; everything else (index.json, job.log, the scheduler's lock) only by root (0600). data/resellers/<reseller>.json

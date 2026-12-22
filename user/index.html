@@ -21,8 +21,9 @@ $core   = $page->core;
 $view   = $page->view;
 
 try {
-    // the Download card's forms go to index.raw, which can answer with a file
-    $content = UserPage::pointDownloads($page->handle());
+    // every form posts to index.raw, which can answer with a file (the Download card) or send the browser back here
+    // to the page the form produced (PostRedirect): a reload or going back then never sends the form again
+    $content = $page->forms($page->shown() ?? $page->handle());
 } catch (Throwable $e) {
     // never a blank page or a PHP error for the user; the detail goes to DirectAdmin's error log
     error_log('autoinstallssl: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());

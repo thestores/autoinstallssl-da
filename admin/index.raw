@@ -1,0 +1,15 @@
+#!/usr/local/bin/php -nq
+<?php
+
+declare(strict_types=1);
+
+/**
+ * DirectAdmin administrator side: where the page's forms post to. DirectAdmin puts no frame around a .raw file and
+ * takes the HTTP headers from what it prints, so after a form the browser is sent back to index.html, where the
+ * page the form produced is shown once (SslPlugin\DirectAdmin\PostRedirect): reloading it or going back never
+ * sends the form again. Runs as root, like index.html.
+ */
+
+require dirname(__DIR__) . '/core/src/Autoload.php';
+
+echo (new \SslPlugin\DirectAdmin\AdminPage())->answer();

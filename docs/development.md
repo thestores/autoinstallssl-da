@@ -12,8 +12,13 @@ GGS Gateway. Version 4 continues AutoInstall SSL 2.0 for DirectAdmin under the s
   `user/index.html` runs as the logged-in user, `admin/index.html` as root (`admin_run_as=root`).
   `reseller/index.html` runs as the reseller and shows `data/resellers/<reseller>.json`, which the scheduler writes for
   each reseller (its own account + the accounts it created, owned by that reseller, 0600). Read only.
-  `user/index.raw` sends certificate files (the Download card posts there): DirectAdmin puts no frame around a
-  `.raw` file and takes the HTTP headers from its output. Both user files share `lib/DirectAdmin/UserPage.php`.
+  `user/index.raw` and `admin/index.raw` are where the forms post to: DirectAdmin puts no frame around a `.raw`
+  file and takes the HTTP headers from its output, so a `.raw` file can send a certificate file (the Download card)
+  or a redirect. After a form it keeps the page the form produced (the core's `Web/AfterPost`: read once, same
+  login session, ten minutes; in `~/.sslplugin/after-post`, for the administrator in `data/after-post`) and sends
+  the browser to `index.html?...&shown=<id>` with a 303, so a reload or going back never sends the form again
+  (`lib/DirectAdmin/PostRedirect.php`). Without a session key (a login key) the page is shown directly.
+  The user files share `lib/DirectAdmin/UserPage.php`, the administrator files `lib/DirectAdmin/AdminPage.php`.
   Evolution shows plugin pages in a same-origin iframe of `/CMD_PLUGINS/autoinstallssl/...`, so relative links work.
   Pages read their request from the environment (`QUERY_STRING`, `POST`) and **never read standard input**
   (DirectAdmin keeps it open: a read waits forever).

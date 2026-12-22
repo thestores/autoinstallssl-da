@@ -19,8 +19,9 @@ use SslPlugin\Web\FormGuard;
 
 /**
  * The user side's two page files share this: user/index.html (the page inside DirectAdmin's frame) and
- * user/index.raw (sends a certificate file instead of a page; DirectAdmin puts no frame around a .raw file and takes
- * the HTTP headers from what it prints). Both run as the logged-in user with the request in the environment.
+ * user/index.raw (where the forms post to: it sends a certificate file, or sends the browser back to index.html after
+ * a form, see PostRedirect; DirectAdmin puts no frame around a .raw file and takes the HTTP headers from what it
+ * prints). Both run as the logged-in user with the request in the environment.
  */
 final class UserPage
 {
@@ -84,12 +85,44 @@ final class UserPage
     /** The page for this request: the core's, except the ACME subscription page (acmePage). */
     public function handle(): string
     {
-        $app = $this->app();
-        if (($this->query['page'] ?? '') === 'acme') {
+        $app   = $this->app();
+        $query = PostRedirect::query($this->query);
+        if (($query['page'] ?? '') === 'acme') {
             return $this->acmePage();
         }
 
-        return $app->handle($this->method, $this->query, $this->post());
+        return $app->handle($this->method, $query, $this->post());
+    }
+
+    /** index.html: the page a form produced a moment ago (index.raw sent the browser here); null otherwise. */
+    public function shown(): ?string
+    {
+        $this->app();
+
+        return PostRedirect::forSession($this->store->directory())->shown($this->method, $this->query);
+    }
+
+    /**
+     * index.raw, after a form: the HTTP answer that sends the browser to index.html, where the page is shown once;
+     * null when the page cannot be kept (it is then shown directly).
+     */
+    public function redirect(string $content): ?string
+    {
+        $this->app();
+        try {
+            // the kept page lies in the plugin's folder in the user's home, which a first form may still have to make
+            $this->store->prepare();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return PostRedirect::forSession($this->store->directory())->answer($content, $this->query);
+    }
+
+    /** Where the page's forms post to: index.raw (downloads, and every form that changes something). */
+    public static function forms(string $html): string
+    {
+        return PostRedirect::pointForms(self::pointDownloads($html));
     }
 
     /**
@@ -208,7 +241,7 @@ final class UserPage
         );
     }
 
-    /** The certificate's page as a whole document, for index.raw when no file could be made. */
+    /** A page as a whole document, for index.raw when no file could be made or the page could not be kept. */
     public function document(string $content): string
     {
         $accent = $this->config->accentColour();
@@ -218,6 +251,6 @@ final class UserPage
             . "\nbody{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.sp{max-width:1100px;margin:0 auto;padding:16px}</style>" . Skin::dark() . "</head><body>"
             . '<div class="sp"' . ($accent !== '' ? ' style="--sp-accent:' . View::e($accent) . '"' : '') . '>'
             . '<p class="sp-small"><a href="' . View::e(self::PAGE) . '">&larr; ' . View::e(\SslPlugin\I18n\Lang::t('Back to {product}', ['product' => \SslPlugin\Branding\Product::NAME])) . '</a></p>'
-            . self::pointDownloads($content) . '</div></body></html>';
+            . self::forms($content) . '</div></body></html>';
     }
 }

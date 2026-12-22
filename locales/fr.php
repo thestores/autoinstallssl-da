@@ -40,5 +40,4 @@ return [
     'DirectAdmin gets the certificates from the subscription for each domain and www, and for the domain\'s subdomains and pointers, which follow their domain. mail, ftp, pop and smtp names are left out. A domain switched off here goes back to DirectAdmin\'s own certificates.' => 'DirectAdmin obtient de l\'abonnement les certificats de chaque domaine et de son www, ainsi que de ses sous-domaines et pointeurs, qui suivent leur domaine. Les noms mail, ftp, pop et smtp sont laissés de côté. Un domaine désactivé ici revient aux certificats propres de DirectAdmin.',
     'Has a valid certificate from before. DirectAdmin takes it from the subscription at its next renewal, around {date}.' => 'A déjà un certificat valide. DirectAdmin le prendra dans l\'abonnement lors de son prochain renouvellement, vers le {date}.',
     'DirectAdmin did not answer for this domain. Reload the page in a minute.' => 'DirectAdmin n\'a pas répondu pour ce domaine. Rechargez la page dans une minute.',
-    'The file could not be made.' => 'Le fichier n\'a pas pu être créé.',
 ];
