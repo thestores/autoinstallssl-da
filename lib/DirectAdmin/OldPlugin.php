@@ -371,49 +371,22 @@ final class OldPlugin
     private static function adoptAsUser(string $user, array $tokens): ?array
     {
         $account = posix_getpwnam($user);
-        $runAs   = is_executable('/usr/sbin/runuser') ? '/usr/sbin/runuser' : (is_executable('/sbin/runuser') ? '/sbin/runuser' : '');
-        if ($account === false || (int)$account['uid'] === 0 || $runAs === '' || !Api::validUser($user)) {
+        if ($account === false || (int)$account['uid'] === 0 || !Api::validUser($user)) {
             return null;
         }
         $conf     = (string)@file_get_contents(Plugin::USERS . '/' . $user . '/user.conf');
         $language = preg_match('/^language=([A-Za-z_-]{2,10})$/m', $conf, $m) === 1 ? $m[1] : 'en';
-        $process  = proc_open(
-            [$runAs, '-u', $user, '--', Plugin::PHP, '-n', Plugin::DIR . '/bin/job.php', 'adopt'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            '/',
+        $run      = JobRunner::run(
+            $user,
+            [Plugin::PHP, '-n', Plugin::DIR . '/bin/job.php', 'adopt'],
             ['PATH' => '/usr/local/bin:/usr/bin:/bin', 'HOME' => (string)$account['dir'], 'USER' => $user, 'LOGNAME' => $user, 'LANG' => 'C', 'SSLPLUGIN_LANGUAGE' => $language],
+            microtime(true) + 60 + 15 * count($tokens),
+            (string)json_encode(['tokens' => $tokens, 'zones' => self::zones($user)]),
         );
-        if (!is_resource($process)) {
-            return null;
-        }
-        fwrite($pipes[0], (string)json_encode(['tokens' => $tokens, 'zones' => self::zones($user)]));
-        fclose($pipes[0]);
-        stream_set_blocking($pipes[1], false);
-        stream_set_blocking($pipes[2], false);
-        $out      = '';
-        $err      = '';
-        $deadline = microtime(true) + 60 + 15 * count($tokens);
-        while (true) {
-            $out .= (string)stream_get_contents($pipes[1]);
-            $err .= (string)stream_get_contents($pipes[2], 4096);
-            if (!proc_get_status($process)['running']) {
-                $out .= (string)stream_get_contents($pipes[1]);
-                break;
-            }
-            if (microtime(true) >= $deadline || strlen($out) > 262144) {
-                proc_terminate($process, 9);
-                $out = '';
-                break;
-            }
-            usleep(50000);
-        }
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($process);
-        $answer = json_decode($out, true);
+        $answer = json_decode($run['out'], true);
         if (!is_array($answer)) {
-            Plugin::log('earlier plugin: user ' . $user . ': no usable answer' . (trim($err) !== '' ? ': ' . substr(trim($err), 0, 300) : ''), 'error');
+            $why = trim($run['err']);
+            Plugin::log('earlier plugin: user ' . $user . ': no usable answer (' . $run['status'] . ')' . ($why !== '' ? ': ' . substr($why, 0, 300) : ''), 'error');
 
             return null;
         }

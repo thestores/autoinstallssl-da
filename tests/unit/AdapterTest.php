@@ -204,4 +204,18 @@ return [
         $big = JobRunner::run('nobody', ['/bin/sh', '-c', 'head -c 600000 /dev/zero; sleep 20'], ['PATH' => '/usr/bin:/bin'], microtime(true) + 15);
         same('too_big', $big['status']);
     },
+    'job runner: a job that got input and hangs is stopped with all it started; the move from 2.0 runs this way' => static function (): void {
+        if (posix_geteuid() !== 0) {
+            throw new SkipTest('needs root (runuser)');
+        }
+        $marker = tempDir() . '/still-running';
+        chmod(dirname($marker), 0777);
+        $result = JobRunner::run('nobody', ['/bin/sh', '-c', 'cat >/dev/null; sleep 2; touch ' . escapeshellarg($marker)], ['PATH' => '/usr/bin:/bin'], microtime(true) + 1, '{"tokens":{}}');
+        same('timeout', $result['status']);
+        sleep(2);
+        check(!file_exists($marker), 'the job did not go on after its deadline');
+        // the move once started the user's PHP itself and stopped only runuser
+        $source = (string)file_get_contents((string)(new ReflectionClass(\SslPlugin\DirectAdmin\OldPlugin::class))->getFileName());
+        check(str_contains($source, 'JobRunner::run(') && !str_contains($source, 'proc_open'), 'OldPlugin uses JobRunner');
+    },
 ];
