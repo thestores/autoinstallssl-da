@@ -1,3 +1,12 @@
+4.2.2 (2026-12-28)
+
+- Fixed: replacing a wildcard certificate that also holds the domain itself (Sectigo adds "example.com" to
+  "*.example.com") failed with "Count of single SAN exceeded": the domain was sent as an extra name of the order,
+  which a wildcard order does not have. The replacement, automatic or by hand, now asks for the wildcard alone and
+  the certificate authority adds the domain as before. On the Replace page the domain is no longer shown as a
+  ticked extra name. No change is needed on certificates already on the list.
+- Shared core 4.1.3: a store written by the AutoInstall SSL Agent is recognised as this server's.
+
 4.2.1 (2026-12-22)
 
 - Security (found by the code scan of 4.1.3, in 4.1.3 and 4.1.4): the ACME subscription form could also be sent to
