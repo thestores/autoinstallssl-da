@@ -1,3 +1,12 @@
+4.2.3 (2027-01-01)
+
+- Fixed: on servers where DirectAdmin insists on its own host name (force_hostname), DirectAdmin answered the
+  plugin's calls to the loopback address with a redirect (HTTP 301), so the plugin could not read the account's
+  domains or install a certificate. The plugin now repeats such a call under the host name DirectAdmin asks for,
+  with that name tied to 127.0.0.1 for the connection, so the call still never leaves the server.
+- Fixed: the administrator's page did not load on PHP 8.1 (a syntax PHP accepts only from 8.2). Every file of the
+  plugin is now also checked with PHP 8.1 before a release.
+
 4.2.2 (2026-12-28)
 
 - Fixed: replacing a wildcard certificate that also holds the domain itself (Sectigo adds "example.com" to
