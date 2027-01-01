@@ -95,6 +95,10 @@ certificate DirectAdmin replaced while the order is live is put back within minu
     bash tools/qa.sh core     # only the shared core's tests, on DirectAdmin's PHP with -n
     bash tools/qa.sh lint
 
+The lint step also runs PHP 8.1, the oldest PHP the plugin supports, when the dev server has one in `~/php81`
+(the OS packages unpacked, not installed: `dnf download --disableexcludes=all php-cli php-common php-mbstring
+php-bcmath`, then `rpm2cpio FILE | cpio -idm` for each). Without it the step says it was skipped.
+
 `tools/qa.env` (not in git) names the dev server: `QA_HOST`, `QA_KEY`.
 `tests/manual/walk-enroll.sh USER DOMAIN < token` places a sandbox order through the real user page.
 `tests/manual/domains.php USER [name ...]` (as root) prints the websites the adapter sees.

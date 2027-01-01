@@ -30,6 +30,10 @@ if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then python tools/i18n.py || exit 1;
 if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then
   S "cd $DIR && fail=0; for f in \$(find . -name '*.php' -o -name '*.html' -path './user/*' -o -name '*.raw' -path './user/*' -o -name '*.html' -path './reseller/*' -o -name '*.html' -path './admin/*' -o -name '*.raw' -path './admin/*'); do $PHP -n -l \"\$f\" >/dev/null 2>/tmp/lint.err || { cat /tmp/lint.err; fail=1; }; done; for f in hooks/*.sh scripts/*.sh; do bash -n \"\$f\" || fail=1; done; [ \$fail = 0 ] && echo \"lint OK\"; exit \$fail"
 fi
+# the oldest PHP the plugin supports, when the dev server has one unpacked in ~/php81 (see docs/development.md)
+if [ "$WHAT" = lint ] || [ "$WHAT" = all ]; then
+  S "[ -x ~/php81/usr/bin/php ] || { echo 'PHP 8.1 lint skipped (no ~/php81)'; exit 0; }; cd $DIR && fail=0; for f in \$(grep -rl '<?php' --include='*.php' --include='*.html' --include='*.raw' .); do ~/php81/usr/bin/php -n -l \"\$f\" >/dev/null 2>/tmp/lint81.err || { cat /tmp/lint81.err; fail=1; }; done; [ \$fail = 0 ] && echo 'lint OK on PHP 8.1' || exit 1"
+fi
 if [ "$WHAT" = unit ] || [ "$WHAT" = all ]; then
   tar -czf - tests/unit | S "rm -rf dadev/unit && mkdir -p dadev/unit && tar -xzf - -C dadev/unit && sudo $PHP -n dadev/unit/tests/unit/run.php $DIR"
 fi

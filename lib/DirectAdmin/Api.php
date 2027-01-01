@@ -12,17 +12,24 @@ namespace SslPlugin\DirectAdmin;
  *     to the job in its environment and never written anywhere.
  *
  * DirectAdmin answers another user's domain with 404, so a wrong domain can never reach someone else's data.
+ *
+ * The call goes to the loopback address. Where DirectAdmin insists on its own host name (force_hostname), it answers
+ * such a call with a redirect to https://that-name:port/...; the call is then made again under that name, with the
+ * name tied to 127.0.0.1 for this one connection, so it still never leaves the machine whatever the name says.
  */
 final class Api
 {
     private const TIMEOUT = 60;
+
+    /** "name:port:127.0.0.1" once DirectAdmin asked for its host name; null while the loopback address is accepted */
+    private ?string $pin = null;
 
     /**
      * @param string $base  https://127.0.0.1:2222 (no trailing slash)
      * @param array<int,string> $headers Cookie or Authorization header for every call
      */
     private function __construct(
-        private readonly string $base,
+        private string $base,
         private readonly array $headers,
         public readonly string $user,
         private readonly ?\Closure $sender = null,
@@ -134,6 +141,53 @@ final class Api
         if (!function_exists('curl_init')) {
             throw new ApiException(\SslPlugin\I18n\Lang::t('PHP has no curl on this server.'));
         }
+        [$status, $raw, $error, $moved] = $this->transfer($method, $path, $headers, $body);
+        if ($moved !== '' && $this->pin === null && ($named = self::sameServer($moved, $path)) !== null) {
+            // force_hostname: the same call again under the name DirectAdmin wants, still on this machine
+            [$this->base, $this->pin] = $named;
+            [$status, $raw, $error, $moved] = $this->transfer($method, $path, $headers, $body);
+        }
+        if ($raw === false || $status === 0) {
+            throw new ApiException(($error !== '' ? \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server ({error}).', ['error' => $error]) : \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server.')));
+        }
+        if ($moved !== '') {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('DirectAdmin sends its own calls to another address ({address}) and the plugin cannot follow it there.', ['address' => (string)preg_replace('~^(https?://[^/?#]+).*$~i', '$1', $moved)]));
+        }
+        if ($status === 401 || $status === 403) {
+            throw new ApiException(\SslPlugin\I18n\Lang::t('DirectAdmin did not accept the login (HTTP {status}). Please log in again.', ['status' => $status]));
+        }
+
+        return [$status, (string)$raw];
+    }
+
+    /**
+     * Where a redirect of DirectAdmin leads, when it is the same call on this server under another host name:
+     * the new base and the line that ties that name to the loopback address. Null for anything else.
+     *
+     * @return array{0:string,1:string}|null
+     */
+    public static function sameServer(string $location, string $path): ?array
+    {
+        $part   = parse_url($location);
+        $scheme = strtolower((string)($part['scheme'] ?? ''));
+        $host   = strtolower((string)($part['host'] ?? ''));
+        if (!is_array($part) || !in_array($scheme, ['http', 'https'], true) || isset($part['user']) || preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/', $host) !== 1) {
+            return null;
+        }
+        if (($part['path'] ?? '') . (isset($part['query']) ? '?' . $part['query'] : '') !== $path) {
+            return null;
+        }
+        $port = (int)($part['port'] ?? ($scheme === 'https' ? 443 : 80));
+
+        return [$scheme . '://' . $host . ':' . $port, $host . ':' . $port . ':127.0.0.1'];
+    }
+
+    /**
+     * @param array<int,string> $headers
+     * @return array{0:int,1:string|false,2:string,3:string} status, raw answer, curl's error, where a redirect leads ('' = none)
+     */
+    private function transfer(string $method, string $path, array $headers, ?string $body): array
+    {
         $curl = curl_init($this->base . $path);
         curl_setopt_array($curl, [
             CURLOPT_CUSTOMREQUEST  => $method,
@@ -143,25 +197,23 @@ final class Api
             CURLOPT_TIMEOUT        => self::TIMEOUT,
             CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS | CURLPROTO_HTTP,
             // the call goes to this very server by its loopback address: its certificate names the host name,
-            // never 127.0.0.1, so the name cannot be checked; nothing leaves the machine
+            // never 127.0.0.1 (and may be self-signed), so it is not checked; nothing leaves the machine
             CURLOPT_SSL_VERIFYPEER => false,
             CURLOPT_SSL_VERIFYHOST => 0,
         ]);
         if ($body !== null) {
             curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
         }
+        if ($this->pin !== null) {
+            curl_setopt($curl, CURLOPT_RESOLVE, [$this->pin]);
+        }
         $raw    = curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        $moved  = in_array($status, [301, 302, 303, 307, 308], true) ? (string)curl_getinfo($curl, CURLINFO_REDIRECT_URL) : '';
         $error  = curl_error($curl);
         curl_close($curl);
-        if ($raw === false || $status === 0) {
-            throw new ApiException(($error !== '' ? \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server ({error}).', ['error' => $error]) : \SslPlugin\I18n\Lang::t('DirectAdmin could not be reached on this server.')));
-        }
-        if ($status === 401 || $status === 403) {
-            throw new ApiException(\SslPlugin\I18n\Lang::t('DirectAdmin did not accept the login (HTTP {status}). Please log in again.', ['status' => $status]));
-        }
 
-        return [$status, (string)$raw];
+        return [$status, $raw, $error, $moved];
     }
 
     private static function local(int $port): string

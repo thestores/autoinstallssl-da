@@ -388,7 +388,10 @@ final class AdminApp
     /** Only reads the state here: checks and installs run in bin/update.php */
     private static function updater(): Updater
     {
-        $none = static fn (): never => throw new \LogicException('the page does not update');
+        // a plain function: PHP 8.1 does not take "never" on an arrow function
+        $none = static function (): never {
+            throw new \LogicException('the page does not update');
+        };
 
         return new Updater($none, $none, $none);
     }

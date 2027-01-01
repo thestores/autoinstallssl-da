@@ -12,6 +12,7 @@ return [
     'DirectAdmin could not add the DNS record.' => 'DirectAdmin n\'a pas pu ajouter l\'enregistrement DNS.',
     'DirectAdmin could not be reached on this server ({error}).' => 'DirectAdmin est injoignable sur ce serveur ({error}).',
     'DirectAdmin could not be reached on this server.' => 'DirectAdmin est injoignable sur ce serveur.',
+    'DirectAdmin sends its own calls to another address ({address}) and the plugin cannot follow it there.' => 'DirectAdmin renvoie ses propres appels vers une autre adresse ({address}) et le plugin ne peut pas l\'y suivre.',
     'DirectAdmin did not accept the login (HTTP {status}). Please log in again.' => 'DirectAdmin n\'a pas accepté la connexion (HTTP {status}). Veuillez vous reconnecter.',
     'DirectAdmin gave an answer the plugin cannot read ({command}, HTTP {status}).' => 'DirectAdmin a donné une réponse que le plugin ne peut pas lire ({command}, HTTP {status}).',
     'DirectAdmin refused the request without a reason.' => 'DirectAdmin a refusé la demande sans en donner la raison.',
